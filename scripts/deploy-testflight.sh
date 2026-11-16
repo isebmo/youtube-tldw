@@ -124,6 +124,16 @@ xcrun altool --upload-app \
     --apiKey "$ASC_KEY_ID" \
     --apiIssuer "$ASC_ISSUER_ID"
 
+# --- 5. Texte « À tester » ------------------------------------------------
+# Généré depuis git par scripts/testflight-whats-new.swift ; un échec n'annule pas la release.
+echo "📝  Texte « À tester » (attend que le build apparaisse sur App Store Connect)…"
+WHATS_NEW_STATUS="publié"
+if ! "$SCRIPT_DIR/testflight-whats-new.swift" --build "$NEW_BUILD" --expect 1 --wait 1800 2>&1 | tee "$BUILD_DIR/whats-new.log"; then
+    echo "⚠️   Texte « À tester » non publié — relancer : scripts/testflight-whats-new.swift --build $NEW_BUILD"
+    WHATS_NEW_STATUS="ÉCHEC (voir $BUILD_DIR/whats-new.log)"
+fi
+
 echo ""
 echo "✅  Build $NEW_BUILD ($CURRENT_VERSION) uploadé sur TestFlight."
+echo "   À tester : $WHATS_NEW_STATUS"
 echo "   Surveille https://appstoreconnect.apple.com/ — le traitement prend ~10 min."
