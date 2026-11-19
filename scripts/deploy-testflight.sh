@@ -129,7 +129,7 @@ xcrun altool --upload-app \
 echo "📝  Texte « À tester » (attend que le build apparaisse sur App Store Connect)…"
 WHATS_NEW_STATUS="publié"
 if ! "$SCRIPT_DIR/testflight-whats-new.swift" --build "$NEW_BUILD" --expect 1 --wait 1800 2>&1 | tee "$BUILD_DIR/whats-new.log"; then
-    echo "⚠️   Texte « À tester » non publié — relancer : scripts/testflight-whats-new.swift --build $NEW_BUILD"
+    echo "⚠️   Texte « À tester » non publié — relancer : scripts/testflight-whats-new.swift --build $NEW_BUILD --wait 1800"
     WHATS_NEW_STATUS="ÉCHEC (voir $BUILD_DIR/whats-new.log)"
 fi
 

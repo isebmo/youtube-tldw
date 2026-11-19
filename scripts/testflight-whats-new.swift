@@ -267,7 +267,15 @@ func makeToken() -> String {
 
 let token = makeToken()
 
-func call(_ method: String, _ path: String, body: [String: Any]? = nil) async -> [String: Any] {
+/// Réponse d'un appel : JSON, ou erreur passagère (réseau, 429, 5xx : l'API d'ASC en renvoie
+/// souvent juste après un envoi), ou erreur définitive (message complet).
+enum CallResult {
+    case ok([String: Any])
+    case transient(String)
+    case failure(String)
+}
+
+func attempt(_ method: String, _ path: String, body: [String: Any]?) async -> CallResult {
     guard let url = URL(string: path.hasPrefix("http") ? path : api + path) else { fail("URL invalide : \(path)") }
     var request = URLRequest(url: url, timeoutInterval: 60)
     request.httpMethod = method
@@ -279,14 +287,42 @@ func call(_ method: String, _ path: String, body: [String: Any]? = nil) async ->
     do {
         (data, response) = try await URLSession.shared.data(for: request)
     } catch {
-        fail("ASC \(method) \(path) → \(error.localizedDescription)")
+        return .transient("ASC \(method) \(path) → \(error.localizedDescription)")
     }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(status) else {
-        fail("ASC \(method) \(path) → \(status) : \(String(decoding: data, as: UTF8.self))")
+        let text = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let message = "ASC \(method) \(path) → \(status) : \(text)"
+        return status == 429 || status >= 500 ? .transient(message) : .failure(message)
     }
-    guard !data.isEmpty else { return [:] }
-    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    guard !data.isEmpty else { return .ok([:]) }
+    return .ok((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:])
+}
+
+/// Appel avec quelques nouvelles tentatives sur erreur passagère (10 s, 30 s, 60 s), puis échec.
+func call(_ method: String, _ path: String, body: [String: Any]? = nil) async -> [String: Any] {
+    for delay in [10, 30, 60, 0] {
+        switch await attempt(method, path, body: body) {
+        case .ok(let json): return json
+        case .failure(let message): fail(message)
+        case .transient(let message):
+            guard delay > 0 else { fail(message) }
+            print("  … erreur passagère d'ASC, nouvel essai dans \(delay) s (\(message.prefix(160)))")
+            try? await Task.sleep(for: .seconds(delay))
+        }
+    }
+    fail("inatteignable")
+}
+
+/// Appel sans échec sur erreur passagère (nil) : pour l'attente, qui réessaie de toute façon.
+func poll(_ path: String) async -> [String: Any]? {
+    switch await attempt("GET", path, body: nil) {
+    case .ok(let json): return json
+    case .failure(let message): fail(message)
+    case .transient(let message):
+        print("  … erreur passagère d'ASC (\(message.prefix(160)))")
+        return nil
+    }
 }
 
 struct ASCBuild {
@@ -295,8 +331,10 @@ struct ASCBuild {
     let state: String
 }
 
-func builds(appID: String, build: String) async -> [ASCBuild] {
-    let res = await call("GET", "/builds?filter[app]=\(appID)&filter[version]=\(build)&include=preReleaseVersion&limit=10")
+/// Builds de ce numéro visibles dans l'API (nil : ASC injoignable pour l'instant).
+func builds(appID: String, build: String) async -> [ASCBuild]? {
+    guard let res = await poll("/builds?filter[app]=\(appID)&filter[version]=\(build)&include=preReleaseVersion&limit=10")
+    else { return nil }
     var platforms: [String: String] = [:]
     for item in res["included"] as? [[String: Any]] ?? [] where item["type"] as? String == "preReleaseVersions" {
         if let id = item["id"] as? String {
@@ -309,6 +347,21 @@ func builds(appID: String, build: String) async -> [ASCBuild] {
         let pre = ((relationships?["preReleaseVersion"] as? [String: Any])?["data"] as? [String: Any])?["id"] as? String
         let state = (build["attributes"] as? [String: Any])?["processingState"] as? String
         return ASCBuild(id: id, platform: pre.flatMap { platforms[$0] } ?? "?", state: state ?? "?")
+    }
+}
+
+/// États des envois de ce numéro (buildUploads) : un build n'apparaît dans /builds qu'après
+/// le traitement d'Apple. Permet de distinguer « encore en traitement » d'« envoi refusé ».
+func uploadStates(appID: String, build: String) async -> [(platform: String, state: String, errors: [String])] {
+    guard let res = await poll("/apps/\(appID)/buildUploads?sort=-uploadedDate&limit=20") else { return [] }
+    return (res["data"] as? [[String: Any]] ?? []).compactMap { upload in
+        guard let attributes = upload["attributes"] as? [String: Any],
+              attributes["cfBundleVersion"] as? String == build else { return nil }
+        let state = attributes["state"] as? [String: Any]
+        let errors = (state?["errors"] as? [[String: Any]] ?? []).map {
+            ($0["description"] as? String) ?? ($0["code"] as? String) ?? "?"
+        }
+        return (attributes["platform"] as? String ?? "?", state?["state"] as? String ?? "?", errors)
     }
 }
 
@@ -364,19 +417,37 @@ for bundleID in options.bundleIDs {
 let expected = max(options.expect, 1)
 let deadline = Date().addingTimeInterval(TimeInterval(options.wait))
 var found: [(bundleID: String, locale: String, build: ASCBuild)] = []
+var lastUploads = ""
 while true {
     found = []
     for app in apps {
-        for build in await builds(appID: app.appID, build: options.build) {
+        for build in await builds(appID: app.appID, build: options.build) ?? [] {
             found.append((app.bundleID, app.locale, build))
         }
     }
-    if found.count >= expected || Date() >= deadline { break }
-    print("  … \(found.count)/\(expected) build(s) \(options.build) visibles, nouvel essai dans 30 s")
+    if found.count >= expected { break }
+    // Pas encore là : dire où en sont les envois, et s'arrêter si Apple en a refusé un.
+    var summary: [String] = []
+    for app in apps {
+        for upload in await uploadStates(appID: app.appID, build: options.build) {
+            summary.append("\(upload.platform) \(upload.state)")
+            if upload.state == "FAILED" {
+                fail("Envoi \(upload.platform) du build \(options.build) refusé par Apple : \(upload.errors.joined(separator: " ; "))")
+            }
+        }
+    }
+    let uploads = summary.isEmpty ? "aucun envoi connu d'ASC" : "envois : " + summary.joined(separator: ", ")
+    if Date() >= deadline {
+        lastUploads = uploads
+        break
+    }
+    print("  … \(found.count)/\(expected) build(s) \(options.build) visibles (\(uploads)), nouvel essai dans 30 s")
     try? await Task.sleep(for: .seconds(30))
 }
 
-if found.isEmpty { fail("Aucun build \(options.build) trouvé sur App Store Connect") }
+if found.isEmpty {
+    fail("Aucun build \(options.build) visible sur App Store Connect (\(lastUploads)) ; relancer avec --wait 1800 plus tard")
+}
 if options.expect > 0, found.count < options.expect {
     print("  ⚠ seulement \(found.count)/\(options.expect) build(s) visibles, publication sur ceux-là")
 }

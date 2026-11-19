@@ -53,3 +53,16 @@ The three variants are near-copies. When modifying shared logic, **changes must 
 - **OpenRouter**: OpenAI-compatible API with extra headers (`HTTP-Referer`, `X-Title`)
 
 OpenAI and OpenRouter are currently disabled in the options UI (`<option disabled>`).
+
+## Builds macOS et extension Safari
+
+Chaque build macOS de l'app s'enregistre auprès de macOS : son extension Safari apparaît en double (ou en
+triple) dans Safari et la synchro iCloud la pousse sur les autres appareils. Ne jamais lancer `xcodebuild`
+directement pour la cible macOS : passer par `safari-ext-dev` (config dans `.safari-ext-dev`).
+
+- **Vérifier que ça compile** : `safari-ext-dev check` (build non signé, invisible dans Safari).
+- **Quand Sébastien veut tester l'extension dans Safari** : `safari-ext-dev test`. Il installe une seule copie
+  de dev, visible dans Safari → Réglages → Extensions.
+- **Quand il a fini de tester** (ou en fin de tâche si un `test` a été lancé) : `safari-ext-dev clean`, qui
+  retire de Safari toutes les copies de dev. Les versions de `/Applications` (App Store, TestFlight) restent.
+- `safari-ext-dev status` liste les copies de dev enregistrées ; la liste doit être vide hors tests.
