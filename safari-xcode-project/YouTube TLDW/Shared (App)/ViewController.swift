@@ -37,6 +37,7 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
         ucc.add(self, name: "controller")
         ucc.add(self, name: "saveSettings")
         ucc.add(self, name: "historyChanged")
+        ucc.add(self, name: "historyMirror")
         let replyHandler: WKScriptMessageHandlerWithReply = self
         ucc.addScriptMessageHandler(replyHandler, contentWorld: .page, name: "nativeFetch")
         ucc.addScriptMessageHandler(replyHandler, contentWorld: .page, name: "openExternal")
@@ -72,7 +73,32 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
             deliverDeepLinkToWeb(url: url)
         }
         pushKeychainKeysToWeb()
+        pushSharedSettingsToWeb()
+        importExtensionHistory()
         HistorySync.shared.sync()
+    }
+
+    // Settings changed in the Safari extension land in the App Group: hand
+    // them to the web UI, which keeps whichever copy is newer.
+    private func pushSharedSettingsToWeb() {
+        guard let data = try? JSONSerialization.data(withJSONObject: SharedStore.sharedSettings()),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.__tldwApplySharedSettings && window.__tldwApplySharedSettings(\(json));", completionHandler: nil)
+    }
+
+    // Summaries made in Safari: the web UI adds them to its history, which
+    // also queues them for CloudKit and mirrors them back to the App Group.
+    private func importExtensionHistory() {
+        let entries = SharedStore.takeInbox()
+        guard !entries.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: entries),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.__tldwImportExtensionHistory(\(json));") { result, error in
+            // Page not ready (or older script): put them back for the next try.
+            if error != nil || (result as? Bool) != true {
+                entries.reversed().forEach { SharedStore.addFromExtension($0) }
+            }
+        }
     }
 
     // The API keys sync through iCloud Keychain and may land on this device
@@ -164,6 +190,8 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
         } else if let pending = consumePendingURLFromAppGroup() {
             deliverDeepLinkToWeb(url: pending)
         }
+        pushSharedSettingsToWeb()
+        importExtensionHistory()
         HistorySync.shared.sync()
     }
 
@@ -203,8 +231,14 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
                 }
                 dict.removeValue(forKey: "apiKeys")
                 dict.removeValue(forKey: "apiKey")
-                UserDefaults(suiteName: appGroupID)?.set(dict, forKey: "tldw.settings")
+                SharedStore.saveAllSettings(dict)
                 NSLog("[App] settings saved to App Group")
+            }
+            return
+        }
+        if message.name == "historyMirror" {
+            if let entries = message.body as? [[String: Any]] {
+                SharedStore.replaceHistory(entries)
             }
             return
         }

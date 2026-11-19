@@ -95,11 +95,13 @@ const saveOptions = async () => {
 
   try {
     await new Promise((resolve, reject) => {
-      chrome.storage.sync.set({ aiService, userPrompt, openrouterModel, geminiModel }, () => {
+      chrome.storage.sync.set({ aiService, userPrompt, openrouterModel, geminiModel, settingsUpdatedAt: Date.now() }, () => {
         if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
         else resolve();
       });
     });
+    // Hand the new settings to the app (newest copy wins).
+    await sendBg({ action: 'syncSettings' }).catch(e => console.warn('Settings sync failed:', e.message));
     if (shownKeyService) draftApiKeys[shownKeyService] = document.getElementById('apiKey').value;
     for (const [service, apiKey] of Object.entries(draftApiKeys)) {
       if (service in loadedApiKeys && apiKey === loadedApiKeys[service]) continue;
@@ -122,6 +124,8 @@ const saveOptions = async () => {
 };
 
 const restoreOptions = async () => {
+  // Pick up settings changed in the app first.
+  await sendBg({ action: 'syncSettings' }).catch(e => console.warn('Settings sync failed:', e.message));
   const items = await new Promise((resolve) => {
     chrome.storage.sync.get(
       { aiService: 'gemini', apiKey: '', userPrompt: '', openrouterModel: '', geminiModel: '' },

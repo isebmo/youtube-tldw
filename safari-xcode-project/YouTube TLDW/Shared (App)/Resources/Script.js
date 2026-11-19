@@ -329,6 +329,26 @@ const Settings = {
 };
 window.__tldwApplyKeychainKeys = (keys) => Settings.applyKeychainKeys(keys);
 
+// The App Group holds the settings shared with the Safari extension (service,
+// models, custom prompt). The app's own saves go there synchronously, so a
+// differing value there was set in Safari: adopt it.
+const SHARED_SETTING_KEYS = ['aiService', 'userPrompt', 'geminiModel', 'openrouterModel'];
+Settings.applyShared = function (shared) {
+    if (!shared) return;
+    const s = this.load();
+    let changed = false;
+    for (const key of SHARED_SETTING_KEYS) {
+        if (typeof shared[key] !== 'string' || shared[key] === s[key]) continue;
+        s[key] = shared[key];
+        changed = true;
+    }
+    if (!changed) return;
+    this._derive(s);
+    this._persistLocal(s);
+    if (typeof App !== 'undefined') App.loadSettingsForm();
+};
+window.__tldwApplySharedSettings = (shared) => Settings.applyShared(shared);
+
 // Every local change is mirrored to CloudKit by the native side (which queues
 // it while offline); changes made on the other devices come back through
 // window.__tldwApplyCloudHistory.
@@ -337,6 +357,12 @@ const CloudHistory = {
     send(saves, deletes) {
         if (!saves.length && !deletes.length) return;
         try { window.webkit.messageHandlers.historyChanged.postMessage({ saves, deletes }); } catch (e) {}
+    },
+    // The Safari extension reads the history from the App Group: keep a copy
+    // there (transcripts stay here).
+    mirror() {
+        const light = History.list().map(({ transcript, ...e }) => e);
+        try { window.webkit.messageHandlers.historyMirror.postMessage(light); } catch (e) {}
     },
     // First launch with sync: upload the history built before it existed.
     seedOnce() {
@@ -371,15 +397,32 @@ const History = {
     add(entry) {
         const dropped = this._store([entry, ...this.list().filter(e => e.id !== entry.id)]);
         CloudHistory.send([entry], dropped);
+        CloudHistory.mirror();
     },
     remove(id) {
         localStorage.setItem(this.KEY, JSON.stringify(this.list().filter(e => e.id !== id)));
         CloudHistory.send([], [id]);
+        CloudHistory.mirror();
     },
     clear() {
         const ids = this.list().map(e => e.id);
         localStorage.removeItem(this.KEY);
         CloudHistory.send([], ids);
+        CloudHistory.mirror();
+    },
+    // Summaries made in the Safari extension. Returns true once stored, so the
+    // native side knows it can drop them.
+    importFromExtension(entries) {
+        const local = this.list();
+        const known = new Set(local.map(e => e.id));
+        const fresh = (entries || []).filter(e => e && e.id && e.summary && !known.has(e.id));
+        if (fresh.length) {
+            const dropped = new Set(this._store([...fresh, ...local]));
+            CloudHistory.send(fresh.filter(e => !dropped.has(e.id)), [...dropped].filter(id => known.has(id)));
+            CloudHistory.mirror();
+            if (typeof App !== 'undefined') App.refreshHistoryList();
+        }
+        return true;
     },
     get(id) { return this.list().find(e => e.id === id); },
     // Merges changes made on another device.
@@ -394,10 +437,12 @@ const History = {
         const dropped = this._store([...byId.values()]);
         // Two devices summarized the same video: converge on the newest.
         CloudHistory.send([], dropped);
+        CloudHistory.mirror();
         if (typeof App !== 'undefined') App.refreshHistoryList();
     }
 };
 window.__tldwApplyCloudHistory = (changes) => History.applyRemote(changes);
+window.__tldwImportExtensionHistory = (entries) => History.importFromExtension(entries);
 
 class TranscriptFetcher {
     static INNERTUBE_API_URL = 'https://www.youtube.com/youtubei/v1/player';
@@ -622,6 +667,7 @@ const App = {
         this.bindUpgrade();
         this.loadSettingsForm();
         CloudHistory.seedOnce();
+        CloudHistory.mirror();
         this.refreshHistoryList();
 
         window.handleDeepLink = (urlString) => this.handleDeepLink(urlString);

@@ -82,6 +82,34 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     }
 
     private func handleSync(action: String, dict: [String: Any]) -> [String: Any] {
+        // Settings and history shared with the app through the App Group.
+        switch action {
+        case "getSharedSettings":
+            return ["settings": SharedStore.sharedSettings()]
+        case "setSharedSettings":
+            guard let values = dict["settings"] as? [String: Any],
+                  let updatedAt = (values[SharedStore.settingsUpdatedAtKey] as? NSNumber)?.doubleValue
+            else { return ["error": "missing settings"] }
+            SharedStore.updateSharedSettings(values, updatedAt: updatedAt)
+            return ["ok": true]
+        case "historyList":
+            // The list view only needs what identifies an entry.
+            let light = SharedStore.history().map { entry in
+                entry.filter { ["id", "videoId", "url", "title", "author", "model", "createdAt"].contains($0.key) }
+            }
+            return ["entries": light]
+        case "historyGet":
+            guard let videoId = dict["videoId"] as? String else { return ["error": "missing videoId"] }
+            return ["entry": SharedStore.historyEntry(videoId: videoId) as Any]
+        case "historyAdd":
+            guard let entry = dict["entry"] as? [String: Any], entry["id"] is String,
+                  entry["summary"] is String else { return ["error": "invalid entry"] }
+            SharedStore.addFromExtension(entry)
+            return ["ok": true]
+        default:
+            break
+        }
+
         // One Keychain item per AI service; Gemini when unspecified (older
         // callers only knew a single key).
         let aiService = dict["service"] as? String ?? "gemini"

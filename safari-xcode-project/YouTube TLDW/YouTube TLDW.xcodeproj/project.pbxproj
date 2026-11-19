@@ -54,6 +54,10 @@
 		A1B2C3D4E5F6A7B8C9D0E1F3 /* HistorySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* HistorySync.swift */; };
 		A1B2C3D4E5F6A7B8C9D0E1F4 /* HistorySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* HistorySync.swift */; };
 		DD4656512248326ED3078D94 /* AppleIntelligenceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B4015CF84284EC9609526FA /* AppleIntelligenceEngine.swift */; };
+		B1C2D3E4F5A6B7C8D9E0F101 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6B7C8D9E0F100 /* SharedStore.swift */; };
+		B1C2D3E4F5A6B7C8D9E0F102 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6B7C8D9E0F100 /* SharedStore.swift */; };
+		B1C2D3E4F5A6B7C8D9E0F103 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6B7C8D9E0F100 /* SharedStore.swift */; };
+		B1C2D3E4F5A6B7C8D9E0F104 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6B7C8D9E0F100 /* SharedStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -145,6 +149,7 @@
 		06DEAD2024050200000004 /* macOS (Extension).entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "macOS (Extension).entitlements"; sourceTree = "<group>"; };
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* HistorySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistorySync.swift; sourceTree = "<group>"; };
 		7B4015CF84284EC9609526FA /* AppleIntelligenceEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppleIntelligenceEngine.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A6B7C8D9E0F100 /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -234,6 +239,7 @@
 				06CE40652F65B68F0033F67C /* Resources */,
 				7B4015CF84284EC9609526FA /* AppleIntelligenceEngine.swift */,
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* HistorySync.swift */,
+				B1C2D3E4F5A6B7C8D9E0F100 /* SharedStore.swift */,
 			);
 			path = "Shared (App)";
 			sourceTree = "<group>";
@@ -556,6 +562,7 @@
 				06CE40772F65B6900033F67C /* AppDelegate.swift in Sources */,
 				06CE40792F65B6900033F67C /* SceneDelegate.swift in Sources */,
 				DD4656512248326ED3078D94 /* AppleIntelligenceEngine.swift in Sources */,
+				B1C2D3E4F5A6B7C8D9E0F101 /* SharedStore.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D0E1F3 /* HistorySync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -567,6 +574,7 @@
 				06CE40AA2F65B6900033F67C /* ViewController.swift in Sources */,
 				06CE40882F65B6900033F67C /* AppDelegate.swift in Sources */,
 				9C2A72C6118AC6D16D6DFD13 /* AppleIntelligenceEngine.swift in Sources */,
+				B1C2D3E4F5A6B7C8D9E0F102 /* SharedStore.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D0E1F4 /* HistorySync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -577,6 +585,7 @@
 			files = (
 				06CE40AD2F65B6900033F67C /* SafariWebExtensionHandler.swift in Sources */,
 				29C9E8B2C4569AFAC2F7F6DE /* AppleIntelligenceEngine.swift in Sources */,
+				B1C2D3E4F5A6B7C8D9E0F103 /* SharedStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -586,6 +595,7 @@
 			files = (
 				06CE40AE2F65B6900033F67C /* SafariWebExtensionHandler.swift in Sources */,
 				652DEC6AD9D43E19743AB928 /* AppleIntelligenceEngine.swift in Sources */,
+				B1C2D3E4F5A6B7C8D9E0F104 /* SharedStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

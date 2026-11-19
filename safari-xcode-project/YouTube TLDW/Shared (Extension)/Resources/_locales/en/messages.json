@@ -91,5 +91,8 @@
   },
   "copyError": { "message": "Copy error" },
   "errorCopied": { "message": "Copied!" },
-  "errorDetails": { "message": "Technical details" }
+  "errorDetails": { "message": "Technical details" },
+  "historyTitle": {"message": "History"},
+  "historyEmpty": {"message": "No summaries yet. Summaries made here or in the YouTube TLDW app show up here."},
+  "savedSummary": {"message": "Saved summary · $DATE$", "placeholders": {"date": {"content": "$1"}}}
 }

@@ -66,6 +66,34 @@ function nativeKeychain(message) {
     });
 }
 
+// ----- Shared with the app (App Group) ----------------------------------------
+// The service, models and custom prompt are shared with the YouTube TLDW app;
+// `settingsUpdatedAt` stamps each side's last change and the newest copy wins.
+// On a tie (neither stamped yet), the app's settings win.
+const SHARED_SETTING_KEYS = ['aiService', 'userPrompt', 'geminiModel', 'openrouterModel'];
+
+async function syncSharedSettings() {
+    const native = (await nativeKeychain({ action: "getSharedSettings" })).settings || {};
+    const local = await chrome.storage.sync.get({
+        aiService: null, userPrompt: '', geminiModel: '', openrouterModel: '', settingsUpdatedAt: 0
+    });
+    const nativeAt = Number(native.settingsUpdatedAt) || 0;
+    const localAt = Number(local.settingsUpdatedAt) || 0;
+    const nativeConfigured = typeof native.aiService === 'string' && native.aiService !== '';
+    const differs = SHARED_SETTING_KEYS.some(k => (native[k] || '') !== (local[k] || ''));
+    if (!differs) return;
+
+    if (nativeConfigured && nativeAt >= localAt) {
+        const next = { settingsUpdatedAt: nativeAt };
+        for (const k of SHARED_SETTING_KEYS) if (typeof native[k] === 'string') next[k] = native[k];
+        await chrome.storage.sync.set(next);
+    } else if (local.aiService) {
+        const settings = { settingsUpdatedAt: localAt };
+        for (const k of SHARED_SETTING_KEYS) settings[k] = local[k] || '';
+        await nativeKeychain({ action: "setSharedSettings", settings });
+    }
+}
+
 // Apple Intelligence can take minutes on a long video. Safari stops the service
 // worker long before that and the pending reply is lost (content.js received
 // `undefined`). So AI requests run as jobs that content.js polls: every poll is
@@ -117,6 +145,28 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         nativeKeychain({ action: "setApiKey", apiKey: request.apiKey, service: request.service || "gemini" })
             .then(res => sendResponse({ ok: !!res.ok }))
             .catch(error => sendResponse(errorResponse(error, request.aiService)));
+        return true;
+    } else if (request.action === "syncSettings") {
+        syncSharedSettings()
+            .then(() => sendResponse({ ok: true }))
+            .catch(error => sendResponse({ ok: false, error: error.message }));
+        return true;
+    } else if (request.action === "historyList") {
+        // History: the app's history mirrored in the App Group. Summaries made
+        // here go to the app, which syncs them to the other devices via iCloud.
+        nativeKeychain({ action: "historyList" })
+            .then(res => sendResponse({ entries: res.entries || [] }))
+            .catch(error => sendResponse({ entries: [], error: error.message }));
+        return true;
+    } else if (request.action === "historyGet") {
+        nativeKeychain({ action: "historyGet", videoId: request.videoId })
+            .then(res => sendResponse({ entry: res.entry || null }))
+            .catch(error => sendResponse({ entry: null, error: error.message }));
+        return true;
+    } else if (request.action === "historyAdd") {
+        nativeKeychain({ action: "historyAdd", entry: request.entry })
+            .then(res => sendResponse({ ok: !!res.ok }))
+            .catch(error => sendResponse({ ok: false, error: error.message }));
         return true;
     } else if (request.action === "aiAvailability") {
         nativeKeychain({ action: "aiAvailability" })

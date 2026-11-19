@@ -232,6 +232,7 @@ class YouTubeSummarizerUI {
         if (this.isVideoPage()) {
             this.injectHeaderButtons();
             this.resetSidebarContent();
+            this.showSavedSummary();
         } else {
             this.closeSidebar();
             this.removeHeaderButtons();
@@ -261,6 +262,9 @@ class YouTubeSummarizerUI {
                     <span id="yt-summarizer-panel-title">${t('panelTitle')}</span>
                 </div>
                 <div id="yt-summarizer-panel-actions">
+                    <button id="yts-history-btn" class="panel-action-btn" title="${t('historyTitle')}">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+                    </button>
                     <button id="yts-copy-btn" class="panel-action-btn" title="${t('copyToClipboardTitle')}">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
                     </button>
@@ -301,6 +305,7 @@ class YouTubeSummarizerUI {
 
         // Events
         document.getElementById('yts-close-sidebar').addEventListener('click', () => this.closeSidebar());
+        document.getElementById('yts-history-btn').addEventListener('click', () => this.showHistory());
         document.getElementById('yts-copy-btn').addEventListener('click', () => this.copyToClipboard());
         document.getElementById('yts-export-btn').addEventListener('click', (e) => this.exportToMarkdown(e));
         document.getElementById('yts-transcript-btn').addEventListener('click', () => this.handleShowTranscript());
@@ -395,6 +400,106 @@ class YouTubeSummarizerUI {
     openSidebar() {
         const sidebar = document.getElementById(this.sidebarId);
         sidebar.classList.add('open');
+        this.showSavedSummary();
+    }
+
+    currentVideoId() {
+        return this.isVideoPage() ? new URLSearchParams(window.location.search).get('v') : null;
+    }
+
+    // ----- History (shared with the YouTube TLDW app) -----
+
+    _formatDate(ms) {
+        try { return new Date(ms).toLocaleDateString(chrome.i18n.getUILanguage(), { day: 'numeric', month: 'short', year: 'numeric' }); }
+        catch (e) { return ''; }
+    }
+
+    // A video already summarized (here, in the app or on another device) opens
+    // on its saved summary; "Summarize" still makes a fresh one.
+    async showSavedSummary() {
+        const videoId = this.currentVideoId();
+        if (!videoId || this.cachedSummary || this.qaHistory.length) return;
+        const res = await this._sendMessage({ action: 'historyGet', videoId }).catch(() => null);
+        const entry = res && res.entry;
+        if (!entry || !entry.summary) return;
+        // The user moved on, or started something, while we were waiting.
+        if (this.currentVideoId() !== videoId || this.cachedSummary || this.qaHistory.length) return;
+        if (document.querySelector('.yts-loading-container')?.style.display === 'flex') return;
+        this.renderSummary(entry.summary, entry.model, chrome.i18n.getMessage('savedSummary', [this._formatDate(entry.createdAt)]));
+    }
+
+    renderSummary(summary, model, note) {
+        this.cachedSummary = summary;
+        const container = document.getElementById('yts-text-content');
+        const modelBadge = model ? `<div class="yts-model-badge">${chrome.i18n.getMessage('modelPrefix', [model])}</div>` : '';
+        this._setHTMLSafe(container, modelBadge + this.renderMarkdown(summary));
+        if (note) {
+            const el = document.createElement('div');
+            el.className = 'yts-saved-note';
+            el.textContent = note;
+            container.prepend(el);
+        }
+    }
+
+    async showHistory() {
+        const container = document.getElementById('yts-text-content');
+        const res = await this._sendMessage({ action: 'historyList' }).catch(() => null);
+        const entries = (res && res.entries) || [];
+        const wrapper = document.createElement('div');
+        wrapper.className = 'yts-history';
+        const heading = document.createElement('h3');
+        heading.textContent = chrome.i18n.getMessage('historyTitle');
+        wrapper.appendChild(heading);
+        if (!entries.length) {
+            const empty = document.createElement('p');
+            empty.className = 'yts-history-empty';
+            empty.textContent = chrome.i18n.getMessage('historyEmpty');
+            wrapper.appendChild(empty);
+        }
+        for (const entry of entries) {
+            const item = document.createElement('a');
+            item.className = 'yts-history-item';
+            item.href = entry.url || (entry.videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(entry.videoId)}` : '#');
+            const title = document.createElement('div');
+            title.className = 'yts-history-title';
+            title.textContent = entry.title || entry.url || '';
+            const meta = document.createElement('div');
+            meta.className = 'yts-history-meta';
+            meta.textContent = [entry.author, this._formatDate(entry.createdAt)].filter(Boolean).join(' · ');
+            item.append(title, meta);
+            item.addEventListener('click', (e) => {
+                // Same video: show its summary without reloading the page.
+                if (entry.videoId && entry.videoId === this.currentVideoId()) {
+                    e.preventDefault();
+                    this.cachedSummary = null;
+                    this.showSavedSummary();
+                }
+            });
+            wrapper.appendChild(item);
+        }
+        this.cachedSummary = null;
+        container.replaceChildren(wrapper);
+    }
+
+    saveToHistory(summary, model, segments) {
+        const videoId = this.currentVideoId();
+        if (!videoId) return;
+        const author = document.querySelector('#owner ytd-channel-name a, ytd-video-owner-renderer ytd-channel-name a, .slim-owner-channel-name, span[itemprop="author"] link[itemprop="name"]');
+        const now = Date.now();
+        const entry = {
+            id: 't_' + now,
+            createdAt: now,
+            videoId,
+            url: `https://www.youtube.com/watch?v=${videoId}`,
+            title: this.getVideoMetadata().title,
+            author: (author?.textContent || author?.getAttribute('content') || '').trim(),
+            summary,
+            model: model || '',
+            transcript: segments ? TranscriptFetcher.toPlainText(segments) : ''
+        };
+        this._sendMessage({ action: 'historyAdd', entry })
+            .then(res => { if (res && res.error) console.warn('History save failed:', res.error); })
+            .catch(e => console.warn('History save failed:', e?.message));
     }
 
     closeSidebar() {
@@ -461,6 +566,8 @@ class YouTubeSummarizerUI {
     }
 
     async _loadSettings() {
+        // Pick up settings changed in the app.
+        await this._sendMessage({ action: 'syncSettings' }).catch(() => {});
         const stored = await chrome.storage.sync.get({ userPrompt: '', aiService: 'gemini', apiKey: '', lang: '' });
         // One Keychain key per AI service (synced across devices by iCloud).
         const keychainKey = stored.aiService === 'apple' ? '' :
@@ -516,9 +623,8 @@ class YouTubeSummarizerUI {
             });
 
             if (response.error) throw ytsRemoteError(response);
-            this.cachedSummary = response.summary;
-            const modelBadge = response.model ? `<div class="yts-model-badge">${chrome.i18n.getMessage('modelPrefix', [response.model])}</div>` : '';
-            this._setHTMLSafe(document.getElementById('yts-text-content'), modelBadge + this.renderMarkdown(response.summary));
+            this.renderSummary(response.summary, response.model);
+            this.saveToHistory(response.summary, response.model, segments);
         } catch (error) {
             this.renderError(document.getElementById('yts-text-content'), 'errorPrefix', error, 'summarize');
         } finally {
