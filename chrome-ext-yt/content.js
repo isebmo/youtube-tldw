@@ -146,11 +146,44 @@ class TranscriptFetcher {
         return btoa(String.fromCharCode(...bytes));
     }
 
-    // Primary source: caption track (/api/timedtext) picked in the UI language.
-    static async _fetchCaptionTrack(videoId, videoPageHtml) {
-        const apiKey = await this._fetchInnertubeApiKey(videoPageHtml);
-        const innertubeData = await this._fetchInnertubeData(videoId, apiKey);
+    // ytInitialPlayerResponse embedded in the watch page (brace-matched JSON).
+    static _initialPlayerResponse(html) {
+        const marker = html.indexOf('ytInitialPlayerResponse = {');
+        if (marker === -1) return null;
+        const begin = html.indexOf('{', marker);
+        let depth = 0, inString = false, escaped = false;
+        for (let i = begin; i < html.length; i++) {
+            const c = html[i];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (c === '\\') escaped = true;
+                else if (c === '"') inString = false;
+            } else if (c === '"') inString = true;
+            else if (c === '{') depth++;
+            else if (c === '}' && --depth === 0) {
+                try { return JSON.parse(html.slice(begin, i + 1)); } catch (e) { return null; }
+            }
+        }
+        return null;
+    }
 
+    // Spoken language of the video, null when unknown: default audio track
+    // ("fr-FR.4"), else the track translations are made from, else the
+    // auto-generated (ASR) track. ASR labels can be wrong on dubbed videos,
+    // hence last.
+    static _originalLanguage(tracklist) {
+        const baseLang = (code) => (code || '').split(/[-.]/)[0].toLowerCase() || null;
+        const tracks = tracklist?.captionTracks || [];
+        const audioId = tracklist?.audioTracks?.[tracklist.defaultAudioTrackIndex || 0]?.audioTrackId;
+        if (audioId) return baseLang(audioId);
+        const sourceIndex = tracklist?.defaultTranslationSourceTrackIndices?.[0];
+        if (tracks[sourceIndex]) return baseLang(tracks[sourceIndex].languageCode);
+        const asr = tracks.find(t => t.kind === 'asr');
+        return asr ? baseLang(asr.languageCode) : null;
+    }
+
+    // Fallback: caption track (/api/timedtext). Rate limited per IP (HTTP 429).
+    static async _fetchCaptionTrack(innertubeData, originalLang) {
         const playabilityStatus = innertubeData.playabilityStatus?.status;
         if (playabilityStatus && playabilityStatus !== "OK") {
             const reason = innertubeData.playabilityStatus?.reason || "Video unavailable";
@@ -162,11 +195,14 @@ class TranscriptFetcher {
             throw new Error("No captions found for this video.");
         }
 
-        // Prefer the language the extension is displayed in, then English,
-        // then whatever exists: the transcript's language drives the summary's.
+        // Prefer the video's original language, then the UI language, then
+        // English; within a language, human captions over auto-generated ones.
         const baseLang = (code) => (code || '').split('-')[0].toLowerCase();
-        const pickTrack = (lang) => captions.find(c => baseLang(c.languageCode) === lang);
-        const track = pickTrack(baseLang(chrome.i18n.getUILanguage())) ||
+        const pickTrack = (lang) => lang && (
+            captions.find(c => baseLang(c.languageCode) === lang && c.kind !== 'asr') ||
+            captions.find(c => baseLang(c.languageCode) === lang));
+        const track = pickTrack(originalLang) ||
+            pickTrack(baseLang(chrome.i18n.getUILanguage())) ||
             pickTrack('en') ||
             captions[0];
         // Remove fmt=srv3 if present (as done in Python library)
@@ -190,16 +226,17 @@ class TranscriptFetcher {
         return segments;
     }
 
-    // Fallback: the transcript panel YouTube shows under the description
-    // (/youtubei/v1/get_panel). Still answers when /api/timedtext is rate
-    // limited (HTTP 429), but only in the video's original language.
-    static async _fetchTranscriptPanel(videoId, videoPageHtml) {
+    // Primary source: the transcript panel YouTube shows under the description
+    // (/youtubei/v1/get_panel). `hl` picks the language: with the original one
+    // we get the creator's own captions (or the ASR track), not a translation.
+    // Still answers when /api/timedtext is rate limited (HTTP 429).
+    static async _fetchTranscriptPanel(videoId, videoPageHtml, originalLang) {
         const clientVersion = videoPageHtml.match(/"INNERTUBE_CLIENT_VERSION":\s*"([^"]+)"/)?.[1] || '2.20261125.00.00';
         const response = await ytsFetch('Transcript panel', 'https://www.youtube.com/youtubei/v1/get_panel?prettyPrint=false', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                context: { client: { clientName: 'WEB', clientVersion, hl: chrome.i18n.getUILanguage() } },
+                context: { client: { clientName: 'WEB', clientVersion, hl: originalLang || chrome.i18n.getUILanguage() } },
                 panelId: 'PAmodern_transcript_view',
                 params: this._transcriptPanelParams(videoId)
             })
@@ -225,14 +262,28 @@ class TranscriptFetcher {
     static async getTranscript() {
         const videoId = this._extractVideoId();
         const videoPageHtml = await ytsFetch('YouTube watch page', window.location.href).then(res => res.text());
+
+        // Player data tells the original language and lists the caption tracks.
+        let innertubeData = null, playerError = null;
         try {
-            return await this._fetchCaptionTrack(videoId, videoPageHtml);
-        } catch (error) {
+            const apiKey = await this._fetchInnertubeApiKey(videoPageHtml);
+            innertubeData = await this._fetchInnertubeData(videoId, apiKey);
+        } catch (e) {
+            playerError = e;
+        }
+        const tracklist = innertubeData?.captions?.playerCaptionsTracklistRenderer ||
+            this._initialPlayerResponse(videoPageHtml)?.captions?.playerCaptionsTracklistRenderer;
+        const originalLang = this._originalLanguage(tracklist);
+
+        try {
+            return await this._fetchTranscriptPanel(videoId, videoPageHtml, originalLang);
+        } catch (panelError) {
             try {
-                return await this._fetchTranscriptPanel(videoId, videoPageHtml);
-            } catch (fallbackError) {
-                console.error("Error fetching transcript:", error, fallbackError);
-                error.details = { ...(error.details || {}), fallback: fallbackError.message };
+                if (!innertubeData) throw playerError;
+                return await this._fetchCaptionTrack(innertubeData, originalLang);
+            } catch (error) {
+                console.error("Error fetching transcript:", panelError, error);
+                error.details = { ...(error.details || {}), transcriptPanel: panelError.message };
                 throw error;
             }
         }

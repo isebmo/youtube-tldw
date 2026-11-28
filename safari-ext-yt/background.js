@@ -230,6 +230,15 @@ async function getOpenRouterModel() {
     return openrouterModel || 'google/gemini-2.5-flash';
 }
 
+// The transcript comes in the video's original language; the summary is
+// written in the user's (UI) language whatever the video's.
+function summaryLanguageDirective(lang) {
+    const code = (lang || chrome.i18n.getUILanguage() || 'en').split('-')[0];
+    let name = code;
+    try { name = new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (e) {}
+    return `Write the summary in ${name}, whatever the language of the transcript.`;
+}
+
 // Fixed prompt - not user configurable
 const FIXED_PROMPT = `Please summarize the transcription of the YouTube video. Be precise and structured; the summary should allow the reader to avoid watching the video while still understanding all the points and details discussed. Give me the summary without any other sentence, the summary must be formatted in markdown.
 
@@ -264,6 +273,7 @@ async function summarizeVideo(transcript, aiService, apiKey, userPrompt, lang) {
 
     // Use fixed prompt + user additions
     let promptText = FIXED_PROMPT.replace('{{transcript}}', transcript);
+    promptText += "\n\n" + summaryLanguageDirective(lang);
     if (userPrompt) {
         promptText += "\n\nAdditional instructions:\n" + userPrompt;
     }

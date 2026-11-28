@@ -507,11 +507,23 @@ class TranscriptFetcher {
         return btoa(String.fromCharCode(...bytes));
     }
 
-    // Primary source: caption track (/api/timedtext) picked in the app language.
-    static async fetchCaptionTrack(videoId, pageHtml) {
-        const apiKey = await this._fetchInnertubeApiKey(pageHtml);
-        const data = await this._fetchInnertubeData(videoId, apiKey);
+    // Spoken language of the video, null when unknown: default audio track
+    // ("fr-FR.4"), else the track translations are made from, else the
+    // auto-generated (ASR) track. ASR labels can be wrong on dubbed videos,
+    // hence last.
+    static originalLanguage(tracklist) {
+        const baseLang = (code) => (code || '').split(/[-.]/)[0].toLowerCase() || null;
+        const tracks = tracklist?.captionTracks || [];
+        const audioId = tracklist?.audioTracks?.[tracklist.defaultAudioTrackIndex || 0]?.audioTrackId;
+        if (audioId) return baseLang(audioId);
+        const sourceIndex = tracklist?.defaultTranslationSourceTrackIndices?.[0];
+        if (tracks[sourceIndex]) return baseLang(tracks[sourceIndex].languageCode);
+        const asr = tracks.find(t => t.kind === 'asr');
+        return asr ? baseLang(asr.languageCode) : null;
+    }
 
+    // Fallback: caption track (/api/timedtext). Rate limited per IP (HTTP 429).
+    static async fetchCaptionTrack(data, originalLang) {
         const status = data.playabilityStatus?.status;
         if (status && status !== 'OK') {
             throw new Error(data.playabilityStatus?.reason || t('error.videoUnavailable'));
@@ -520,11 +532,13 @@ class TranscriptFetcher {
         const captions = data.captions?.playerCaptionsTracklistRenderer?.captionTracks;
         if (!captions || captions.length === 0) throw new Error(t('error.noCaptions'));
 
-        // Prefer the language the app is displayed in, then English, then
-        // whatever exists: the transcript's language drives the summary's.
+        // Prefer the video's original language, then the app language, then
+        // English; within a language, human captions over auto-generated ones.
         const baseLang = (code) => (code || '').split('-')[0].toLowerCase();
-        const pickTrack = (lang) => captions.find(c => baseLang(c.languageCode) === lang);
-        const track = pickTrack(I18N.locale) || pickTrack('en') || captions[0];
+        const pickTrack = (lang) => lang && (
+            captions.find(c => baseLang(c.languageCode) === lang && c.kind !== 'asr') ||
+            captions.find(c => baseLang(c.languageCode) === lang));
+        const track = pickTrack(originalLang) || pickTrack(I18N.locale) || pickTrack('en') || captions[0];
         const transcriptUrl = track.baseUrl.replace('&fmt=srv3', '');
         const xmlRes = await nativeFetch(transcriptUrl);
         if (!xmlRes.ok) throw new Error(`Caption track: HTTP ${xmlRes.status}`);
@@ -544,22 +558,20 @@ class TranscriptFetcher {
             });
         }
         if (segments.length === 0) throw new Error('Caption track: empty response');
-
-        const title = (data.videoDetails?.title) || `Video ${videoId}`;
-        const author = data.videoDetails?.author || '';
-        return { videoId, title, author, segments };
+        return segments;
     }
 
-    // Fallback: the transcript panel YouTube shows under the description
-    // (/youtubei/v1/get_panel). Still answers when /api/timedtext is rate
-    // limited (HTTP 429), but only in the video's original language.
-    static async fetchTranscriptPanel(videoId, pageHtml) {
+    // Primary source: the transcript panel YouTube shows under the description
+    // (/youtubei/v1/get_panel). `hl` picks the language: with the original one
+    // we get the creator's own captions (or the ASR track), not a translation.
+    // Still answers when /api/timedtext is rate limited (HTTP 429).
+    static async fetchTranscriptPanel(videoId, pageHtml, originalLang) {
         const clientVersion = pageHtml.match(/"INNERTUBE_CLIENT_VERSION":\s*"([^"]+)"/)?.[1] || '2.20261125.00.00';
         const res = await nativeFetch('https://www.youtube.com/youtubei/v1/get_panel?prettyPrint=false', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                context: { client: { clientName: 'WEB', clientVersion, hl: I18N.locale } },
+                context: { client: { clientName: 'WEB', clientVersion, hl: originalLang || I18N.locale } },
                 panelId: 'PAmodern_transcript_view',
                 params: this.transcriptPanelParams(videoId)
             })
@@ -580,18 +592,7 @@ class TranscriptFetcher {
         };
         walk(data.content);
         if (segments.length === 0) throw new Error(t('error.noCaptions'));
-
-        const meta = (name) => {
-            const m = pageHtml.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`));
-            return m ? this.decodeHtmlEntities(m[1]) : '';
-        };
-        const author = (pageHtml.match(/"ownerChannelName":"((?:[^"\\]|\\.)*)"/) || [])[1] || '';
-        return {
-            videoId,
-            title: meta('og:title') || meta('title') || `Video ${videoId}`,
-            author: author ? JSON.parse(`"${author}"`) : '',
-            segments
-        };
+        return segments;
     }
 
     static async getTranscript(videoUrl) {
@@ -601,18 +602,46 @@ class TranscriptFetcher {
         if (!pageRes.ok) throw new Error(t('error.cantLoadYT'));
         const pageHtml = await pageRes.text();
 
+        // Player data gives title/author, the original language and the caption tracks.
+        let data = null, playerError = null;
         try {
-            return await this.fetchCaptionTrack(videoId, pageHtml);
-        } catch (error) {
+            data = await this._fetchInnertubeData(videoId, await this._fetchInnertubeApiKey(pageHtml));
+        } catch (e) {
+            playerError = e;
+        }
+        const originalLang = this.originalLanguage(data?.captions?.playerCaptionsTracklistRenderer);
+
+        let segments;
+        try {
+            segments = await this.fetchTranscriptPanel(videoId, pageHtml, originalLang);
+        } catch (panelError) {
             try {
-                return await this.fetchTranscriptPanel(videoId, pageHtml);
-            } catch (fallbackError) {
-                console.error('Error fetching transcript:', error, fallbackError);
+                if (!data) throw playerError;
+                segments = await this.fetchCaptionTrack(data, originalLang);
+            } catch (error) {
+                console.error('Error fetching transcript:', panelError, error);
                 if (/HTTP 429/.test(error.message)) throw new Error(t('error.rateLimited'));
                 throw error;
             }
         }
+
+        const meta = (name) => {
+            const m = pageHtml.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`));
+            return m ? this.decodeHtmlEntities(m[1]) : '';
+        };
+        const title = data?.videoDetails?.title || meta('og:title') || meta('title') || `Video ${videoId}`;
+        const author = data?.videoDetails?.author || '';
+        return { videoId, title, author, segments };
     }
+}
+
+// The transcript comes in the video's original language; the summary is
+// written in the app's language whatever the video's.
+function summaryLanguageDirective(lang) {
+    const code = (lang || 'en').split('-')[0];
+    let name = code;
+    try { name = new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (e) {}
+    return `Write the summary in ${name}, whatever the language of the transcript.`;
 }
 
 const FIXED_PROMPT = `Please summarize the transcription of the YouTube video. Be precise and structured; the summary should allow the reader to avoid watching the video while still understanding all the points and details discussed. Give me the summary without any other sentence, the summary must be formatted in markdown.
@@ -635,6 +664,7 @@ async function summarize(transcript, settings) {
     if (settings.aiService === 'apple') return summarizeApple(transcript, settings);
     if (!settings.apiKey) throw new Error(t('error.apiKeyMissing'));
     let prompt = FIXED_PROMPT.replace('{{transcript}}', transcript);
+    prompt += "\n\n" + summaryLanguageDirective(I18N.locale);
     if (settings.userPrompt) prompt += "\n\nAdditional instructions:\n" + settings.userPrompt;
 
     if (settings.aiService === 'gemini') return summarizeGemini(settings.apiKey, prompt, settings.geminiModel);
