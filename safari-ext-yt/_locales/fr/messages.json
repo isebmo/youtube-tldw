@@ -89,6 +89,10 @@
     "message": "Impossible de joindre $HOST$ (erreur réseau). Vérifiez votre connexion, VPN ou bloqueur de contenu, puis réessayez.",
     "placeholders": { "host": { "content": "$1" } }
   },
+  "errRateLimited": {
+    "message": "YouTube limite temporairement les requêtes depuis votre réseau ($HOST$, HTTP 429). Patientez quelques minutes ou changez de réseau, puis réessayez.",
+    "placeholders": { "host": { "content": "$1" } }
+  },
   "copyError": { "message": "Copier l'erreur" },
   "errorCopied": { "message": "Copié !" },
   "errorDetails": { "message": "Détails techniques" },

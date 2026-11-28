@@ -19,7 +19,11 @@ async function ytsFetch(step, url, options = {}) {
         throw err;
     }
     if (!response.ok) {
-        const err = new Error(`${step}: HTTP ${response.status}`);
+        // 429 = YouTube's anti-bot rate limit on this network, not a bug.
+        const message = response.status === 429
+            ? chrome.i18n.getMessage('errRateLimited', [new URL(url, location.href).host])
+            : '';
+        const err = new Error(message || `${step}: HTTP ${response.status}`);
         err.details = { ...base, status: response.status };
         throw err;
     }
@@ -130,64 +134,107 @@ class TranscriptFetcher {
         return segments.map(s => s.text).join(' ');
     }
 
+    // Timestamps in the transcript panel are display strings ("1:02:03").
+    static _parseTimestamp(ts) {
+        return String(ts || '0').split(':').reduce((acc, part) => acc * 60 + (Number(part) || 0), 0);
+    }
+
+    // Protobuf the "Show transcript" panel sends: { 149: { 1: videoId, 3: 1 } }.
+    static _transcriptPanelParams(videoId) {
+        const bytes = [0xaa, 0x09, videoId.length + 4, 0x0a, videoId.length,
+            ...Array.from(videoId, c => c.charCodeAt(0)), 0x18, 0x01];
+        return btoa(String.fromCharCode(...bytes));
+    }
+
+    // Primary source: caption track (/api/timedtext) picked in the UI language.
+    static async _fetchCaptionTrack(videoId, videoPageHtml) {
+        const apiKey = await this._fetchInnertubeApiKey(videoPageHtml);
+        const innertubeData = await this._fetchInnertubeData(videoId, apiKey);
+
+        const playabilityStatus = innertubeData.playabilityStatus?.status;
+        if (playabilityStatus && playabilityStatus !== "OK") {
+            const reason = innertubeData.playabilityStatus?.reason || "Video unavailable";
+            throw new Error(reason);
+        }
+
+        const captions = innertubeData.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        if (!captions || captions.length === 0) {
+            throw new Error("No captions found for this video.");
+        }
+
+        // Prefer the language the extension is displayed in, then English,
+        // then whatever exists: the transcript's language drives the summary's.
+        const baseLang = (code) => (code || '').split('-')[0].toLowerCase();
+        const pickTrack = (lang) => captions.find(c => baseLang(c.languageCode) === lang);
+        const track = pickTrack(baseLang(chrome.i18n.getUILanguage())) ||
+            pickTrack('en') ||
+            captions[0];
+        // Remove fmt=srv3 if present (as done in Python library)
+        const transcriptUrl = track.baseUrl.replace("&fmt=srv3", "");
+
+        const transcriptXml = await ytsFetch('Caption track', transcriptUrl).then(res => res.text());
+        const xmlDoc = new DOMParser().parseFromString(transcriptXml, "text/xml");
+        const textNodes = xmlDoc.getElementsByTagName("text");
+
+        const segments = [];
+        for (let i = 0; i < textNodes.length; i++) {
+            const node = textNodes[i];
+            const start = parseFloat(node.getAttribute('start') || '0');
+            segments.push({
+                text: this._decodeHtmlEntities(node.textContent),
+                start: start,
+                timestamp: this._formatTimestamp(start)
+            });
+        }
+        if (segments.length === 0) throw new Error("Caption track: empty response");
+        return segments;
+    }
+
+    // Fallback: the transcript panel YouTube shows under the description
+    // (/youtubei/v1/get_panel). Still answers when /api/timedtext is rate
+    // limited (HTTP 429), but only in the video's original language.
+    static async _fetchTranscriptPanel(videoId, videoPageHtml) {
+        const clientVersion = videoPageHtml.match(/"INNERTUBE_CLIENT_VERSION":\s*"([^"]+)"/)?.[1] || '2.20261125.00.00';
+        const response = await ytsFetch('Transcript panel', 'https://www.youtube.com/youtubei/v1/get_panel?prettyPrint=false', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                context: { client: { clientName: 'WEB', clientVersion, hl: chrome.i18n.getUILanguage() } },
+                panelId: 'PAmodern_transcript_view',
+                params: this._transcriptPanelParams(videoId)
+            })
+        });
+        const data = await response.json();
+
+        const segments = [];
+        const walk = (node) => {
+            if (!node || typeof node !== 'object') return;
+            const seg = node.transcriptSegmentViewModel;
+            if (seg) {
+                const start = this._parseTimestamp(seg.timestamp);
+                segments.push({ text: seg.simpleText || '', start, timestamp: this._formatTimestamp(start) });
+                return;
+            }
+            for (const value of Object.values(node)) walk(value);
+        };
+        walk(data.content);
+        if (segments.length === 0) throw new Error("No captions found for this video.");
+        return segments;
+    }
+
     static async getTranscript() {
+        const videoId = this._extractVideoId();
+        const videoPageHtml = await ytsFetch('YouTube watch page', window.location.href).then(res => res.text());
         try {
-            const videoId = this._extractVideoId();
-
-            // Fetch the page HTML to get the InnerTube API key
-            const videoPageHtml = await ytsFetch('YouTube watch page', window.location.href).then(res => res.text());
-            const apiKey = await this._fetchInnertubeApiKey(videoPageHtml);
-
-            // Fetch player data from InnerTube API
-            const innertubeData = await this._fetchInnertubeData(videoId, apiKey);
-
-            // Check playability
-            const playabilityStatus = innertubeData.playabilityStatus?.status;
-            if (playabilityStatus && playabilityStatus !== "OK") {
-                const reason = innertubeData.playabilityStatus?.reason || "Video unavailable";
-                throw new Error(reason);
-            }
-
-            // Extract captions
-            const captions = innertubeData.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-            if (!captions || captions.length === 0) {
-                throw new Error("No captions found for this video.");
-            }
-
-            // Prefer the language the extension is displayed in, then English,
-            // then whatever exists: the transcript's language drives the summary's.
-            const baseLang = (code) => (code || '').split('-')[0].toLowerCase();
-            const pickTrack = (lang) => captions.find(c => baseLang(c.languageCode) === lang);
-            const track = pickTrack(baseLang(chrome.i18n.getUILanguage())) ||
-                pickTrack('en') ||
-                captions[0];
-            let transcriptUrl = track.baseUrl;
-
-            // Remove fmt=srv3 if present (as done in Python library)
-            transcriptUrl = transcriptUrl.replace("&fmt=srv3", "");
-
-            // Fetch and parse the transcript XML
-            const transcriptXml = await ytsFetch('Caption track', transcriptUrl).then(res => res.text());
-            const parser = new DOMParser();
-            const xmlDoc = parser.parseFromString(transcriptXml, "text/xml");
-            const textNodes = xmlDoc.getElementsByTagName("text");
-
-            const segments = [];
-            for (let i = 0; i < textNodes.length; i++) {
-                const node = textNodes[i];
-                const text = this._decodeHtmlEntities(node.textContent);
-                const start = parseFloat(node.getAttribute('start') || '0');
-                segments.push({
-                    text: text,
-                    start: start,
-                    timestamp: this._formatTimestamp(start)
-                });
-            }
-
-            return segments;
+            return await this._fetchCaptionTrack(videoId, videoPageHtml);
         } catch (error) {
-            console.error("Error fetching transcript:", error);
-            throw error;
+            try {
+                return await this._fetchTranscriptPanel(videoId, videoPageHtml);
+            } catch (fallbackError) {
+                console.error("Error fetching transcript:", error, fallbackError);
+                error.details = { ...(error.details || {}), fallback: fallbackError.message };
+                throw error;
+            }
         }
     }
 }

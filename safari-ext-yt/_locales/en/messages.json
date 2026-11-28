@@ -89,6 +89,10 @@
     "message": "Could not reach $HOST$ (network error). Check your connection, VPN or content blocker, then try again.",
     "placeholders": { "host": { "content": "$1" } }
   },
+  "errRateLimited": {
+    "message": "YouTube is temporarily limiting requests from your network ($HOST$, HTTP 429). Wait a few minutes or switch networks, then try again.",
+    "placeholders": { "host": { "content": "$1" } }
+  },
   "copyError": { "message": "Copy error" },
   "errorCopied": { "message": "Copied!" },
   "errorDetails": { "message": "Technical details" },

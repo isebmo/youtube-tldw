@@ -71,6 +71,7 @@ const I18N_DICT = {
         "error.cantFindKey": "Could not find the InnerTube key.",
         "error.innertubeStatus": "InnerTube API returned {status}",
         "error.noCaptions": "This video has no captions.",
+        "error.rateLimited": "YouTube is temporarily limiting requests from your network (HTTP 429). Wait a few minutes or switch networks, then try again.",
         "error.videoUnavailable": "Video unavailable."
     },
     fr: {
@@ -144,6 +145,7 @@ const I18N_DICT = {
         "error.cantFindKey": "Impossible de trouver la clé InnerTube.",
         "error.innertubeStatus": "L'API InnerTube a renvoyé {status}",
         "error.noCaptions": "Cette vidéo n'a pas de sous-titres.",
+        "error.rateLimited": "YouTube limite temporairement les requêtes depuis votre réseau (HTTP 429). Patientez quelques minutes ou changez de réseau, puis réessayez.",
         "error.videoUnavailable": "Vidéo indisponible."
     }
 };
@@ -493,12 +495,20 @@ class TranscriptFetcher {
 
     static toPlainText(segments) { return segments.map(s => s.text).join(' '); }
 
-    static async getTranscript(videoUrl) {
-        const videoId = this.extractVideoId(videoUrl);
+    // Timestamps in the transcript panel are display strings ("1:02:03").
+    static parseTimestamp(ts) {
+        return String(ts || '0').split(':').reduce((acc, part) => acc * 60 + (Number(part) || 0), 0);
+    }
 
-        const pageRes = await nativeFetch(`https://www.youtube.com/watch?v=${videoId}`);
-        if (!pageRes.ok) throw new Error(t('error.cantLoadYT'));
-        const pageHtml = await pageRes.text();
+    // Protobuf the "Show transcript" panel sends: { 149: { 1: videoId, 3: 1 } }.
+    static transcriptPanelParams(videoId) {
+        const bytes = [0xaa, 0x09, videoId.length + 4, 0x0a, videoId.length,
+            ...Array.from(videoId, c => c.charCodeAt(0)), 0x18, 0x01];
+        return btoa(String.fromCharCode(...bytes));
+    }
+
+    // Primary source: caption track (/api/timedtext) picked in the app language.
+    static async fetchCaptionTrack(videoId, pageHtml) {
         const apiKey = await this._fetchInnertubeApiKey(pageHtml);
         const data = await this._fetchInnertubeData(videoId, apiKey);
 
@@ -517,6 +527,7 @@ class TranscriptFetcher {
         const track = pickTrack(I18N.locale) || pickTrack('en') || captions[0];
         const transcriptUrl = track.baseUrl.replace('&fmt=srv3', '');
         const xmlRes = await nativeFetch(transcriptUrl);
+        if (!xmlRes.ok) throw new Error(`Caption track: HTTP ${xmlRes.status}`);
         const xmlText = await xmlRes.text();
 
         const parser = new DOMParser();
@@ -532,10 +543,75 @@ class TranscriptFetcher {
                 timestamp: this.formatTimestamp(start)
             });
         }
+        if (segments.length === 0) throw new Error('Caption track: empty response');
 
         const title = (data.videoDetails?.title) || `Video ${videoId}`;
         const author = data.videoDetails?.author || '';
         return { videoId, title, author, segments };
+    }
+
+    // Fallback: the transcript panel YouTube shows under the description
+    // (/youtubei/v1/get_panel). Still answers when /api/timedtext is rate
+    // limited (HTTP 429), but only in the video's original language.
+    static async fetchTranscriptPanel(videoId, pageHtml) {
+        const clientVersion = pageHtml.match(/"INNERTUBE_CLIENT_VERSION":\s*"([^"]+)"/)?.[1] || '2.20261125.00.00';
+        const res = await nativeFetch('https://www.youtube.com/youtubei/v1/get_panel?prettyPrint=false', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                context: { client: { clientName: 'WEB', clientVersion, hl: I18N.locale } },
+                panelId: 'PAmodern_transcript_view',
+                params: this.transcriptPanelParams(videoId)
+            })
+        });
+        if (!res.ok) throw new Error(`Transcript panel: HTTP ${res.status}`);
+        const data = await res.json();
+
+        const segments = [];
+        const walk = (node) => {
+            if (!node || typeof node !== 'object') return;
+            const seg = node.transcriptSegmentViewModel;
+            if (seg) {
+                const start = this.parseTimestamp(seg.timestamp);
+                segments.push({ text: seg.simpleText || '', start, timestamp: this.formatTimestamp(start) });
+                return;
+            }
+            for (const value of Object.values(node)) walk(value);
+        };
+        walk(data.content);
+        if (segments.length === 0) throw new Error(t('error.noCaptions'));
+
+        const meta = (name) => {
+            const m = pageHtml.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`));
+            return m ? this.decodeHtmlEntities(m[1]) : '';
+        };
+        const author = (pageHtml.match(/"ownerChannelName":"((?:[^"\\]|\\.)*)"/) || [])[1] || '';
+        return {
+            videoId,
+            title: meta('og:title') || meta('title') || `Video ${videoId}`,
+            author: author ? JSON.parse(`"${author}"`) : '',
+            segments
+        };
+    }
+
+    static async getTranscript(videoUrl) {
+        const videoId = this.extractVideoId(videoUrl);
+
+        const pageRes = await nativeFetch(`https://www.youtube.com/watch?v=${videoId}`);
+        if (!pageRes.ok) throw new Error(t('error.cantLoadYT'));
+        const pageHtml = await pageRes.text();
+
+        try {
+            return await this.fetchCaptionTrack(videoId, pageHtml);
+        } catch (error) {
+            try {
+                return await this.fetchTranscriptPanel(videoId, pageHtml);
+            } catch (fallbackError) {
+                console.error('Error fetching transcript:', error, fallbackError);
+                if (/HTTP 429/.test(error.message)) throw new Error(t('error.rateLimited'));
+                throw error;
+            }
+        }
     }
 }
 
