@@ -79,6 +79,12 @@
     "message": "Could not reach $HOST$ (network error). Check your connection, VPN or content blocker, then try again.",
     "placeholders": { "host": { "content": "$1" } }
   },
+  "errApiTimeout": {
+    "message": "$STEP$ did not answer within $SECONDS$ s. Try again in a moment.",
+    "placeholders": { "step": { "content": "$1" }, "seconds": { "content": "$2" } }
+  },
+  "errAITimeout": { "message": "The AI did not answer in time. Reload the page and try again." },
+  "errExtensionNoReply": { "message": "The extension is not responding (it may have just been updated). Reload the page and try again." },
   "errRateLimited": {
     "message": "YouTube is temporarily limiting requests from your network ($HOST$, HTTP 429). Wait a few minutes or switch networks, then try again.",
     "placeholders": { "host": { "content": "$1" } }

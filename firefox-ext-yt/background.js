@@ -13,15 +13,25 @@ function redactUrl(url) {
     }
 }
 
+// An AI request that never answers would leave the sidebar spinning forever.
+const API_TIMEOUT_MS = 120000;
+
 async function apiFetch(step, url, options = {}) {
     const base = { step, method: options.method || 'GET', url: redactUrl(url) };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
     let response;
     try {
-        response = await fetch(url, options);
+        response = await fetch(url, { ...options, signal: controller.signal });
     } catch (e) {
-        const err = new Error(chrome.i18n.getMessage('errNetwork', [new URL(url).host]));
-        err.details = { ...base, cause: `${e.name}: ${e.message}` };
+        const timedOut = e.name === 'AbortError';
+        const err = new Error(timedOut
+            ? chrome.i18n.getMessage('errApiTimeout', [step, String(API_TIMEOUT_MS / 1000)])
+            : chrome.i18n.getMessage('errNetwork', [new URL(url).host]));
+        err.details = { ...base, cause: timedOut ? `timeout after ${API_TIMEOUT_MS} ms` : `${e.name}: ${e.message}` };
         throw err;
+    } finally {
+        clearTimeout(timer);
     }
     if (!response.ok) {
         const body = await response.text().catch(() => '');

@@ -30,6 +30,21 @@ async function ytsFetch(step, url, options = {}) {
     return response;
 }
 
+// Rejects when `promise` hasn't settled after `ms`: a background that never
+// answers (e.g. a tab still running the content script of a previous version
+// after an update) must end in an error, not an endless spinner.
+function ytsWithTimeout(promise, ms, messageKey) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            const err = new Error(chrome.i18n.getMessage(messageKey));
+            err.details = { cause: `no reply after ${ms} ms` };
+            reject(err);
+        }, ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 // Rebuilds an Error from a background `{ error, details }` reply.
 function ytsRemoteError(response) {
     const err = new Error(response.error);
@@ -458,13 +473,16 @@ class YouTubeSummarizerUI {
         });
     }
 
+    // Every message here is answered right away by the background (AI work
+    // runs as a polled job), so a reply that takes 30 s means it never comes.
     async _sendMessage(message) {
+        const send = () => ytsWithTimeout(chrome.runtime.sendMessage(message), 30000, 'errExtensionNoReply');
         try {
-            return await chrome.runtime.sendMessage(message);
+            return await send();
         } catch (error) {
             if (error.message?.includes('Receiving end does not exist')) {
                 await new Promise(r => setTimeout(r, 500));
-                return await chrome.runtime.sendMessage(message);
+                return await send();
             }
             throw error;
         }
@@ -475,9 +493,17 @@ class YouTubeSummarizerUI {
     // service worker during a slow Apple Intelligence run.
     async _runAIJob(message) {
         const noReply = () => new Error(chrome.i18n.getMessage('errJobInterrupted'));
+        // Gemini gives up after 2 min in the background; on-device Apple
+        // Intelligence can legitimately take several minutes on a long video.
+        const deadline = Date.now() + (message.aiService === 'apple' ? 10 : 3) * 60000;
         const start = await this._sendMessage({ action: 'startJob', job: message });
         if (!start || !start.jobId) throw noReply();
         for (;;) {
+            if (Date.now() > deadline) {
+                const err = new Error(chrome.i18n.getMessage('errAITimeout'));
+                err.details = { aiService: message.aiService, cause: 'job deadline exceeded' };
+                throw err;
+            }
             await new Promise(r => setTimeout(r, 1000));
             const poll = await this._sendMessage({ action: 'pollJob', jobId: start.jobId });
             if (!poll) throw noReply();

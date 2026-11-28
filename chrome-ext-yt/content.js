@@ -30,6 +30,21 @@ async function ytsFetch(step, url, options = {}) {
     return response;
 }
 
+// Rejects when `promise` hasn't settled after `ms`: a background that never
+// answers (e.g. a tab still running the content script of a previous version
+// after an update) must end in an error, not an endless spinner.
+function ytsWithTimeout(promise, ms, messageKey) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            const err = new Error(chrome.i18n.getMessage(messageKey));
+            err.details = { cause: `no reply after ${ms} ms` };
+            reject(err);
+        }, ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 // Rebuilds an Error from a background `{ error, details }` reply.
 function ytsRemoteError(response) {
     const err = new Error(response.error);
@@ -536,13 +551,15 @@ class YouTubeSummarizerUI {
 
             const segments = await TranscriptFetcher.getTranscript();
             this.cachedTranscript = segments;
-            const response = await chrome.runtime.sendMessage({
+            // The background aborts the API call after 2 min; past 3 min the
+            // reply is lost (e.g. stale content script after an update).
+            const response = await ytsWithTimeout(chrome.runtime.sendMessage({
                 action: "summarize",
                 transcript: TranscriptFetcher.toPlainText(segments),
                 aiService: settings.aiService,
                 apiKey: settings.apiKey,
                 userPrompt: settings.userPrompt
-            });
+            }), 180000, 'errAITimeout');
 
             if (response.error) throw ytsRemoteError(response);
             this.cachedSummary = response.summary;
@@ -584,7 +601,9 @@ class YouTubeSummarizerUI {
                 return;
             }
 
-            const response = await chrome.runtime.sendMessage({
+            // The background aborts the API call after 2 min; past 3 min the
+            // reply is lost (e.g. stale content script after an update).
+            const response = await ytsWithTimeout(chrome.runtime.sendMessage({
                 action: "askQuestion",
                 transcript: TranscriptFetcher.toPlainText(this.cachedTranscript),
                 question: question,
@@ -592,7 +611,7 @@ class YouTubeSummarizerUI {
                 aiService: settings.aiService,
                 apiKey: settings.apiKey,
                 userPrompt: settings.userPrompt
-            });
+            }), 180000, 'errAITimeout');
 
             if (response.error) throw ytsRemoteError(response);
             this.qaHistory.push({ question, answer: response.answer });

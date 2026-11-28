@@ -79,6 +79,12 @@
     "message": "Impossible de joindre $HOST$ (erreur réseau). Vérifiez votre connexion, VPN ou bloqueur de contenu, puis réessayez.",
     "placeholders": { "host": { "content": "$1" } }
   },
+  "errApiTimeout": {
+    "message": "$STEP$ n'a pas répondu en $SECONDS$ s. Réessayez dans un instant.",
+    "placeholders": { "step": { "content": "$1" }, "seconds": { "content": "$2" } }
+  },
+  "errAITimeout": { "message": "L'IA n'a pas répondu à temps. Rechargez la page puis réessayez." },
+  "errExtensionNoReply": { "message": "L'extension ne répond pas (elle vient peut-être d'être mise à jour). Rechargez la page puis réessayez." },
   "errRateLimited": {
     "message": "YouTube limite temporairement les requêtes depuis votre réseau ($HOST$, HTTP 429). Patientez quelques minutes ou changez de réseau, puis réessayez.",
     "placeholders": { "host": { "content": "$1" } }
