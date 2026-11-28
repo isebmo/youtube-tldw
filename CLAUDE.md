@@ -70,3 +70,12 @@ directement pour la cible macOS : passer par `safari-ext-dev` (config dans `.saf
 - **Quand il a fini de tester** (ou en fin de tâche si un `test` a été lancé) : `safari-ext-dev clean`, qui
   retire de Safari toutes les copies de dev. Les versions de `/Applications` (App Store, TestFlight) restent.
 - `safari-ext-dev status` liste les copies de dev enregistrées ; la liste doit être vide hors tests.
+- **Ne jamais jeter une build de l'app dans la Corbeille** : elle reste enregistrée auprès de macOS.
+  Safari identifie l'extension par son identifiant *et* par la signature de l'app. Avec plusieurs copies
+  signées différemment (Apple Development, TestFlight, App Store, ad hoc), il bascule de l'une à l'autre et
+  **décoche l'extension** : elle se désactive toute seule même après l'avoir recochée. `safari-ext-dev clean`
+  retire aussi les copies de la Corbeille.
+- **L'extension se décoche toute seule** : `safari-ext-dev doctor` liste toutes les copies avec leur signature,
+  puis `safari-ext-dev clean`, quitter Safari (⌘Q) et recocher l'extension de `/Applications`.
+- Après un `safari-ext-dev test`, l'extension de la version de `/Applications` (même identifiant) est décochée :
+  la recocher après le `clean`.
