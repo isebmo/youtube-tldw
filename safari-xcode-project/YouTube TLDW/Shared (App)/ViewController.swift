@@ -177,6 +177,9 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         injectStoredSettings()
+        // The page has already loaded its settings, without the keys: hand them
+        // over before a pending deep link starts a summary.
+        pushKeychainKeysToWeb()
 #if os(iOS)
         webView.evaluateJavaScript("window.platform = 'ios'; window.dispatchEvent(new Event('platformready'));")
 #elseif os(macOS)
@@ -280,7 +283,10 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
             handleRestore(reply: replyHandler)
         case "aiAvailability":
             let info = AppleIntelligence.availabilityInfo()
-            replyHandler(["available": info.available, "reason": info.reason as Any], nil)
+            // The web UI picks the default AI service from this reply: send the
+            // keys along so it never mistakes "not received yet" for "no key".
+            replyHandler(["available": info.available, "reason": info.reason as Any,
+                          "apiKeys": SharedKeychain.allApiKeys()], nil)
         case "aiSummarize":
             handleAISummarize(body: message.body, reply: replyHandler)
         case "aiAsk":

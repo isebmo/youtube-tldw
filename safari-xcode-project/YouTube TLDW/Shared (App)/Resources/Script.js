@@ -1090,6 +1090,7 @@ const App = {
         try {
             const r = await window.webkit.messageHandlers.aiAvailability.postMessage({});
             available = !!(r && r.available);
+            if (r && r.apiKeys) Settings.applyKeychainKeys(r.apiKeys);
         } catch (e) { /* handler missing on older OS */ }
 
         const appleOpt = form.aiService.querySelector('option[value="apple"]');
@@ -1102,7 +1103,7 @@ const App = {
                 form.aiService.value = 'gemini';
                 Settings.save({ aiService: 'gemini' });
             }
-        } else if (s.aiService === 'gemini' && !s.apiKey) {
+        } else if (s.aiService === 'gemini' && !Settings.load().apiKey) {
             // New / unconfigured user on a capable device → default to on-device.
             form.aiService.value = 'apple';
             Settings.save({ aiService: 'apple' });

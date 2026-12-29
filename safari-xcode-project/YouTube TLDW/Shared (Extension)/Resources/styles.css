@@ -250,12 +250,17 @@ html[dark] :root,
     font-size: 14px;
     font-weight: 500;
     transform: translateY(100px);
-    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    /* Positioned inside the panel, not the viewport: moving it away isn't
+       enough to hide it when the panel itself is off screen (iPhone). */
+    visibility: hidden;
+    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), visibility 0s linear 0.3s;
     z-index: 10001;
 }
 
 #yts-toast.show {
     transform: translateY(0);
+    visibility: visible;
+    transition-delay: 0s;
 }
 
 /* Model Badge */
@@ -566,7 +571,10 @@ html[dark] :root,
         height: 85vh;
         height: 85dvh;
         transform: translateY(100%);
-        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        /* Safari draws the page under its translucent bottom bar, where the
+           closed panel would show: hide it once it has slid out. */
+        visibility: hidden;
+        transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.4s;
         border-left: none;
         border-top: 1px solid var(--yts-border);
         border-radius: 16px 16px 0 0;
@@ -575,6 +583,8 @@ html[dark] :root,
     #yt-summarizer-sidebar.open {
         right: 0;
         transform: translateY(0);
+        visibility: visible;
+        transition-delay: 0s;
     }
 
     .panel-action-btn { padding: 12px; }
