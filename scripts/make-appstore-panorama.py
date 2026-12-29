@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate App Store marketing screenshots for YouTube TLDW (FR + EN).
+Generate App Store marketing screenshots for Recapito (FR + EN).
 
 Renders a 3-frame "continuous banner" panorama sharing one brand background
 (vertical red gradient + warm light-glow + soft seam circles, computed across
@@ -95,7 +95,7 @@ def stamp_logo(frame, FW, H):
         lx, ly = round(FW * 0.06), round(H * 0.052)
         frame.alpha_composite(logo, (lx, ly))
         ImageDraw.Draw(frame).text((lx + logo.width + round(FW * 0.021), ly + lh / 2),
-                                   "YouTube TLDW;", font=load_font(round(FW * 0.044), ["Bold", "Semibold"]),
+                                   "Recapito", font=load_font(round(FW * 0.044), ["Bold", "Semibold"]),
                                    fill=(255, 255, 255), anchor="lm")
     except Exception as e:
         print("  logo skip:", e)
