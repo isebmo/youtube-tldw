@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import NaturalLanguage
 
 #if canImport(FoundationModels)
 import FoundationModels
@@ -89,33 +90,120 @@ enum AppleIntelligence {
         }
 
         // Reduce: merge the partial summaries into one structured summary.
+        // Without a length, the summary of a long video runs into maxTokens and
+        // stops mid-sentence, before the end of the video.
         let joined = partials.enumerated()
             .map { "Part \($0.offset + 1):\n\($0.element)" }
             .joined(separator: "\n\n")
         return try await respondWithFallback(
             instructions: summaryInstructions(userPrompt: userPrompt, lang: lang),
-            prompt: "Below are partial summaries of one YouTube video, in order. Produce ONE unified, structured markdown summary of the whole video. Do not mention that the input was split, and do not keep \"Part N\" labels; organize by topic instead.\n\n\(joined)",
+            prompt: "Below are partial summaries of one YouTube video, in order. Produce ONE unified, structured markdown summary of the whole video. Do not mention that the input was split, and do not keep \"Part N\" labels; organize by topic instead. Cover the whole video evenly, from the first part to the last, in at most 350 words.\n\n\(joined)",
             maxTokens: 900
         )
     }
 
     @available(iOS 26.0, macOS 26.0, *)
     static func answer(question: String, transcript: String, qaHistory: [[String: String]], userPrompt: String?, lang: String?) async throws -> String {
-        // Keep the transcript within budget; the question + history also cost tokens.
-        let context = String(transcript.prefix(segmentCharBudget))
-        var historyText = ""
-        for turn in qaHistory.suffix(3) {
-            if let q = turn["question"], let a = turn["answer"] {
-                historyText += "\nQ: \(q)\nA: \(a)"
+        let earlier = earlierTurns(qaHistory)
+        let respondIn = languageDirective(lang ?? "", fallback: languageDirective(language(of: question), fallback: "Respond in the language of the question."))
+
+        var source = "the transcript of the video"
+        var context = transcript
+        for _ in 0..<3 {
+            if context.count <= segmentCharBudget {
+                do {
+                    return try await answer(question, earlier: earlier, from: context, source: source, userPrompt: userPrompt, respondIn: respondIn)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Most likely over the context window all the same (scripts
+                    // that take more tokens per character): condense it.
+                }
             }
+            // Too long for one request: read every segment, not just the start
+            // of the video, and answer from what each one says on the question.
+            // Very long videos: the notes are condensed the same way.
+            context = try await notes(on: question, earlier: earlier, from: context)
+            source = "notes taken while watching the whole video, in order"
+            if context.isEmpty { context = "(The video says nothing about this question.)" }
         }
-        var instructions = "You answer questions about a YouTube video using only its transcript. If the answer is not in the transcript, say so. Answer in markdown."
-        instructions += " " + languageDirective(lang, fallback: "Respond in the language of the question.")
+        return try await answer(question, earlier: earlier, from: String(context.prefix(segmentCharBudget / 2)), source: source, userPrompt: userPrompt, respondIn: respondIn)
+    }
+
+    @available(iOS 26.0, macOS 26.0, *)
+    private static func answer(_ question: String, earlier: String, from context: String, source: String, userPrompt: String?, respondIn: String) async throws -> String {
+        // No "if the answer isn't there, say so": the on-device model then says
+        // so even with the answer in front of it. Without it, it still does
+        // when the answer is really missing.
+        var instructions = "You answer questions about a YouTube video from \(source). These are facts stated in the video: use them, and only them. Answer in markdown, directly, without mentioning the transcript or the notes."
+        instructions += " " + respondIn
         if let userPrompt, !userPrompt.isEmpty {
             instructions += "\n\(userPrompt)"
         }
-        let prompt = "Transcript:\n\(context)\(historyText.isEmpty ? "" : "\n\nEarlier:\(historyText)")\n\nQuestion: \(question)"
-        return try await respondWithFallback(instructions: instructions, prompt: prompt, maxTokens: 700)
+        // The question is repeated last with the language: notes in another
+        // language would otherwise drag the answer along with them.
+        let prompt = "Question: \(question)\(earlier)\n\nFrom \(source):\n\(context)\n\n\(respondIn) Answer this question: \(question)"
+        return try await generate(instructions: instructions, prompt: prompt, maxTokens: 700, sampling: .greedy)
+    }
+
+    /// What each segment of `text` says about the question, in order. Empty
+    /// when nothing in it helps.
+    @available(iOS 26.0, macOS 26.0, *)
+    private static func notes(on question: String, earlier: String, from text: String) async throws -> String {
+        let instructions = "You take notes from a YouTube video to help answer a question about it. List as short bullet points what the text says that helps answer the question, with names and figures. Write only facts, never comments about the text. If nothing in it helps, reply only NONE."
+        var notes: [String] = []
+        var hasRead = false
+        var failures = 0
+        var segments = chunk(text, maxChars: segmentCharBudget)
+        while !segments.isEmpty {
+            let segment = segments.removeFirst()
+            do {
+                let note = try await generate(
+                    instructions: instructions,
+                    prompt: "Question: \(question)\(earlier)\n\nText:\n\(segment)",
+                    maxTokens: 300,
+                    sampling: .greedy
+                ).trimmingCharacters(in: .whitespacesAndNewlines)
+                hasRead = true
+                let isEmpty = note.trimmingCharacters(in: CharacterSet(charactersIn: "-•*. ")).uppercased() == "NONE"
+                if !note.isEmpty, !isEmpty { notes.append(note) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Over the context window, or a passage the model refuses: read
+                // it again in halves, then do without it, as the rest of the
+                // video may hold the answer. Give up if nothing gets through.
+                failures += 1
+                if !hasRead, failures >= 7 { throw error }
+                if segment.count > segmentCharBudget / 4 {
+                    segments.insert(contentsOf: chunk(segment, maxChars: segment.count / 2 + 1), at: 0)
+                } else if !hasRead, segments.isEmpty {
+                    throw error
+                }
+            }
+        }
+        return notes.joined(separator: "\n")
+    }
+
+    /// Language the question is written in; the device's when it is too short
+    /// to tell.
+    private static func language(of question: String) -> String? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(question)
+        if let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence > 0.6 {
+            return language.rawValue
+        }
+        return Locale.preferredLanguages.first
+    }
+
+    /// The last turns of the conversation, cut short: they only give the
+    /// context of a follow-up question and must leave room for the video.
+    private static func earlierTurns(_ qaHistory: [[String: String]]) -> String {
+        let turns = qaHistory.suffix(3).compactMap { turn -> String? in
+            guard let q = turn["question"], let a = turn["answer"] else { return nil }
+            return "Q: \(q.prefix(300))\nA: \(a.prefix(400))"
+        }
+        return turns.isEmpty ? "" : "\n\nEarlier in this conversation:\n" + turns.joined(separator: "\n")
     }
 
     // MARK: - Generation helpers
@@ -139,22 +227,26 @@ enum AppleIntelligence {
         return instructions
     }
 
+    @available(iOS 26.0, macOS 26.0, *)
+    private static func generate(instructions: String, prompt: String, maxTokens: Int, sampling: GenerationOptions.SamplingMode? = nil) async throws -> String {
+        // Guardrails meant for transforming existing content: with the default
+        // ones, a talk that mentions a sensitive subject is refused outright.
+        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        let options = GenerationOptions(samplingMode: sampling, maximumResponseTokens: maxTokens)
+        return try await session.respond(to: prompt, options: options).content
+    }
+
     /// Runs a single generation. On failure (e.g. context window exceeded) it
     /// retries once with a hard-truncated prompt before giving up.
     @available(iOS 26.0, macOS 26.0, *)
     private static func respondWithFallback(instructions: String, prompt: String, maxTokens: Int) async throws -> String {
-        let options = GenerationOptions(maximumResponseTokens: maxTokens)
         do {
-            let session = LanguageModelSession(instructions: instructions)
-            let response = try await session.respond(to: prompt, options: options)
-            return response.content
+            return try await generate(instructions: instructions, prompt: prompt, maxTokens: maxTokens)
         } catch {
             // Most likely the context window was exceeded — retry with a fresh
             // session and a shorter prompt.
-            let shorter = String(prompt.prefix(segmentCharBudget / 2))
-            let session = LanguageModelSession(instructions: instructions)
-            let response = try await session.respond(to: shorter, options: options)
-            return response.content
+            return try await generate(instructions: instructions, prompt: String(prompt.prefix(segmentCharBudget / 2)), maxTokens: maxTokens)
         }
     }
 
