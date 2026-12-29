@@ -218,9 +218,68 @@ html, body {
 .result-body ul, .result-body ol { padding-left: 22px; margin: 0 0 12px; }
 .result-body li { margin: 4px 0; }
 .result-body code { background: var(--bg-input); padding: 2px 6px; border-radius: 4px; font-size: 0.92em; font-family: ui-monospace, Menlo, monospace; }
+.result-body pre { margin: 0 0 12px; padding: 10px 12px; background: var(--bg-input); border-radius: var(--radius-sm); overflow-x: auto; }
+.result-body pre code { padding: 0; background: none; }
 .result-body strong { font-weight: 600; }
 .result-body em { font-style: italic; }
 .result-body hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+
+.qa-area {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+.qa-title { margin: 0 0 12px; font-size: 17px; }
+.qa-thread { display: flex; flex-direction: column; gap: 10px; }
+.qa-thread:not(:empty) { margin-bottom: 14px; }
+.qa-question {
+    align-self: flex-end;
+    max-width: 85%;
+    padding: 10px 14px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-radius: var(--radius) var(--radius) 4px var(--radius);
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    /* Clear of the sticky header when scrolled to. */
+    scroll-margin-top: calc(76px + var(--safe-top));
+}
+.qa-answer {
+    padding: 12px 14px;
+    background: var(--bg);
+    border-radius: var(--radius) var(--radius) var(--radius) 4px;
+    overflow-wrap: anywhere;
+}
+.qa-answer > :first-child { margin-top: 0; }
+.qa-answer > :last-child { margin-bottom: 0; }
+.qa-waiting {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--fg-muted);
+    font-size: 14px;
+}
+.qa-waiting .spinner { width: 16px; height: 16px; border-width: 2px; }
+.qa-thread .error-area { margin-top: 0; }
+.qa-form { display: flex; gap: 8px; }
+.qa-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 16px;
+    font-family: inherit;
+    -webkit-appearance: none;
+    appearance: none;
+    /* Clear of the tab bar when focused. */
+    scroll-margin-bottom: calc(96px + var(--safe-bottom));
+}
+.qa-form input:focus { outline: none; border-color: var(--accent); }
 
 .section-header {
     display: flex;

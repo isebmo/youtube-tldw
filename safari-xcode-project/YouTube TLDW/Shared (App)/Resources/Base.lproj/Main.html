@@ -34,6 +34,14 @@
                     <div class="result-meta" id="result-meta"></div>
                     <div class="result-actions" id="result-actions"></div>
                     <div class="result-body" id="result-body"></div>
+                    <section class="qa-area" id="qa-area">
+                        <h3 class="qa-title" data-i18n="qa.title">Questions</h3>
+                        <div class="qa-thread" id="qa-thread" aria-live="polite"></div>
+                        <form class="qa-form" id="qa-form" autocomplete="off">
+                            <input type="text" id="qa-input" enterkeyhint="send" maxlength="500" data-i18n-attr-placeholder="qa.placeholder" placeholder="Your question…">
+                            <button type="submit" id="qa-send" class="primary-btn" data-i18n="qa.send">Send</button>
+                        </form>
+                    </section>
                 </div>
 
                 <div id="loading-area" class="loading-area" hidden>

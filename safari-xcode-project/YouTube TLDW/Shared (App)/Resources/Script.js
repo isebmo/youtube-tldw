@@ -39,7 +39,7 @@ const I18N_DICT = {
         "trial.expired": "Trial expired · Premium required",
         "trial.upgradePriced": "Upgrade to Premium · {price}",
         "paywall.expiredTitle": "Free trial ended",
-        "paywall.expiredSub": "To keep summarizing videos, unlock Recapito Premium.",
+        "paywall.expiredSub": "To keep summarizing videos and asking questions, unlock Recapito Premium.",
         "paywall.upgradeTitle": "Upgrade to Premium",
         "paywall.upgradeSub": "Unlimited summaries, one-time purchase.",
         "paywall.buy": "Buy Premium",
@@ -54,9 +54,15 @@ const I18N_DICT = {
         "toast.purchaseRestored": "Purchase restored.",
         "toast.noPurchase": "No purchase found.",
         "toast.summaryCopied": "Summary copied.",
+        "toast.historyFull": "Storage full: this answer won't be kept in the history.",
         "result.copy": "Copy",
         "result.share": "Share",
         "result.viewYT": "View on YouTube",
+        "result.ask": "Ask a question",
+        "qa.title": "Questions",
+        "qa.placeholder": "Your question…",
+        "qa.send": "Send",
+        "qa.thinking": "Looking for the answer…",
         "about.versionPrefix": "Recapito — version",
         "about.sharedKey": "The Safari extension uses the same API key.",
         "tab.home": "Home",
@@ -66,6 +72,7 @@ const I18N_DICT = {
         "error.apiKeyMissing": "API key missing. Go to Settings.",
         "error.unsupportedService": "Unsupported AI service: {service}",
         "error.noSummary": "{service} returned no summary.",
+        "error.noAnswer": "{service} returned no answer.",
         "error.invalidYTLink": "Invalid YouTube link.",
         "error.cantLoadYT": "Could not load the YouTube page.",
         "error.cantFindKey": "Could not find the InnerTube key.",
@@ -113,7 +120,7 @@ const I18N_DICT = {
         "trial.expired": "Essai expiré · Premium requis",
         "trial.upgradePriced": "Passer à Premium · {price}",
         "paywall.expiredTitle": "Essai gratuit terminé",
-        "paywall.expiredSub": "Pour continuer à résumer des vidéos, débloque Recapito Premium.",
+        "paywall.expiredSub": "Pour continuer à résumer des vidéos et à poser des questions, débloque Recapito Premium.",
         "paywall.upgradeTitle": "Passer à Premium",
         "paywall.upgradeSub": "Résumés illimités, achat unique.",
         "paywall.buy": "Acheter Premium",
@@ -128,9 +135,15 @@ const I18N_DICT = {
         "toast.purchaseRestored": "Achat restauré.",
         "toast.noPurchase": "Aucun achat trouvé.",
         "toast.summaryCopied": "Résumé copié.",
+        "toast.historyFull": "Mémoire pleine : cette réponse ne sera pas gardée dans l'historique.",
         "result.copy": "Copier",
         "result.share": "Partager",
         "result.viewYT": "Voir sur YouTube",
+        "result.ask": "Poser une question",
+        "qa.title": "Questions",
+        "qa.placeholder": "Ta question…",
+        "qa.send": "Envoyer",
+        "qa.thinking": "Recherche de la réponse…",
         "about.versionPrefix": "Recapito — version",
         "about.sharedKey": "L'extension Safari utilise la même clé API.",
         "tab.home": "Accueil",
@@ -140,6 +153,7 @@ const I18N_DICT = {
         "error.apiKeyMissing": "Clé API manquante. Va dans Réglages.",
         "error.unsupportedService": "Service d'IA non pris en charge : {service}",
         "error.noSummary": "Aucun résumé renvoyé par {service}.",
+        "error.noAnswer": "Aucune réponse renvoyée par {service}.",
         "error.invalidYTLink": "Lien YouTube invalide.",
         "error.cantLoadYT": "Impossible de charger la page YouTube.",
         "error.cantFindKey": "Impossible de trouver la clé InnerTube.",
@@ -361,9 +375,9 @@ const CloudHistory = {
         try { window.webkit.messageHandlers.historyChanged.postMessage({ saves, deletes }); } catch (e) {}
     },
     // The Safari extension reads the history from the App Group: keep a copy
-    // there (transcripts stay here).
+    // there (transcripts and questions stay here).
     mirror() {
-        const light = History.list().map(({ transcript, ...e }) => e);
+        const light = History.list().map(({ transcript, qa, ...e }) => e);
         try { window.webkit.messageHandlers.historyMirror.postMessage(light); } catch (e) {}
     },
     // First launch with sync: upload the history built before it existed.
@@ -384,17 +398,53 @@ const History = {
     // Newest first, one entry per video, capped. Returns the ids dropped.
     _store(all) {
         all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        const seen = new Set();
+        const byVideo = new Map();
         const kept = [];
         const dropped = [];
         for (const e of all) {
-            if (e.videoId && seen.has(e.videoId)) { dropped.push(e.id); continue; }
-            if (e.videoId) seen.add(e.videoId);
+            const newer = e.videoId && byVideo.get(e.videoId);
+            if (newer) {
+                this._inherit(newer, e);
+                dropped.push(e.id);
+                continue;
+            }
+            if (e.videoId) byVideo.set(e.videoId, e);
             if (kept.length >= this.MAX) { dropped.push(e.id); continue; }
             kept.push(e);
         }
-        localStorage.setItem(this.KEY, JSON.stringify(kept));
+        this._write(kept);
         return dropped;
+    },
+    // What only this device has survives a newer summary of the same video.
+    _inherit(newer, older) {
+        for (const key of ['transcript', 'qa']) {
+            if (!newer[key] && older[key]) newer[key] = older[key];
+        }
+    },
+    // The WebView gives us about 5 MB. When it is full, let go of the oldest
+    // transcripts (they can be fetched again) rather than lose a summary.
+    _write(entries) {
+        const all = entries.slice();
+        for (let i = all.length - 1; ; i--) {
+            try {
+                localStorage.setItem(this.KEY, JSON.stringify(all));
+                return;
+            } catch (e) {
+                while (i >= 0 && !all[i].transcript) i--;
+                if (i < 0) throw e;
+                const { transcript, ...light } = all[i];
+                all[i] = light;
+            }
+        }
+    },
+    // Transcript and questions: kept on this device, nothing to sync. The
+    // entry may have been replaced by a newer summary of the same video.
+    update({ id, videoId }, change) {
+        const all = this.list();
+        const entry = all.find(e => e.id === id) || all.find(e => videoId && e.videoId === videoId);
+        if (!entry) return;
+        change(entry);
+        this._write(all);
     },
     add(entry) {
         const dropped = this._store([entry, ...this.list().filter(e => e.id !== entry.id)]);
@@ -430,13 +480,20 @@ const History = {
     // Merges changes made on another device.
     applyRemote(changes) {
         const deletions = new Set((changes && changes.deletions) || []);
-        const byId = new Map(this.list().filter(e => !deletions.has(e.id)).map(e => [e.id, e]));
+        const local = this.list();
+        const byId = new Map(local.filter(e => !deletions.has(e.id)).map(e => [e.id, e]));
         for (const u of (changes && changes.upserts) || []) {
             if (!u || !u.id) continue;
-            // Keep the local transcript, which isn't synced.
+            // Keep the local transcript and questions, which aren't synced.
             byId.set(u.id, Object.assign({}, byId.get(u.id) || {}, u));
         }
-        const dropped = this._store([...byId.values()]);
+        const all = [...byId.values()];
+        // Summarized again on another device: it deleted the entry it replaced.
+        for (const old of local.filter(e => e.videoId && deletions.has(e.id))) {
+            const newer = all.find(e => e.videoId === old.videoId);
+            if (newer) this._inherit(newer, old);
+        }
+        const dropped = this._store(all);
         // Two devices summarized the same video: converge on the newest.
         CloudHistory.send([], dropped);
         CloudHistory.mirror();
@@ -667,9 +724,54 @@ async function summarize(transcript, settings) {
     prompt += "\n\n" + summaryLanguageDirective(I18N.locale);
     if (settings.userPrompt) prompt += "\n\nAdditional instructions:\n" + settings.userPrompt;
 
-    if (settings.aiService === 'gemini') return summarizeGemini(settings.apiKey, prompt, settings.geminiModel);
+    const { text, model } = await callAI([{ role: 'user', text: prompt }], settings);
+    if (!text) throw new Error(t('error.noSummary', { service: serviceLabel(settings.aiService) }));
+    return { summary: text, model };
+}
+
+const QA_PROMPT = `You are a helpful assistant answering questions about a YouTube video based on its transcript. Answer the user's question precisely, using only information from the transcript. If the answer is not in the transcript, say so. Answer in the language of the question. Format your answer in markdown.
+
+Transcript:
+{{transcript}}`;
+
+// `qa` holds the previous questions and answers, oldest first.
+async function askQuestion(transcript, question, qa, settings) {
+    const turns = qa.slice(-10).map(({ question, answer }) => ({ question, answer }));
+    let answer;
+    if (settings.aiService === 'apple') {
+        const reply = await window.webkit.messageHandlers.aiAsk.postMessage({
+            transcript,
+            question,
+            qaHistory: turns,
+            userPrompt: settings.userPrompt || '',
+            lang: settings.locale || ''
+        });
+        answer = reply && reply.answer;
+    } else {
+        if (!settings.apiKey) throw new Error(t('error.apiKeyMissing'));
+        let context = QA_PROMPT.replace('{{transcript}}', () => transcript);
+        if (settings.userPrompt) context += "\n\nAdditional instructions:\n" + settings.userPrompt;
+        const messages = turns.flatMap(turn => [
+            { role: 'user', text: turn.question },
+            { role: 'assistant', text: turn.answer }
+        ]);
+        messages.push({ role: 'user', text: question });
+        messages[0].text = context + "\n\nQuestion: " + messages[0].text;
+        answer = (await callAI(messages, settings)).text;
+    }
+    if (!answer) throw new Error(t('error.noAnswer', { service: serviceLabel(settings.aiService) }));
+    return answer;
+}
+
+function serviceLabel(service) {
+    return { openai: 'OpenAI', openrouter: 'OpenRouter', apple: 'Apple Intelligence' }[service] || 'Gemini';
+}
+
+// `messages`: [{ role: 'user' | 'assistant', text }]. Returns { text, model }.
+async function callAI(messages, settings) {
+    if (settings.aiService === 'gemini') return callGemini(settings.apiKey, messages, settings.geminiModel);
     if (settings.aiService === 'openai' || settings.aiService === 'openrouter') {
-        return summarizeOpenAICompatible(settings.aiService, settings.apiKey, prompt, settings.openrouterModel);
+        return callOpenAICompatible(settings.aiService, settings.apiKey, messages, settings.openrouterModel);
     }
     throw new Error(t('error.unsupportedService', { service: settings.aiService }));
 }
@@ -678,13 +780,15 @@ async function summarize(transcript, settings) {
 // shipping a new build; empty means the default.
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-async function summarizeGemini(apiKey, prompt, geminiModel) {
+async function callGemini(apiKey, messages, geminiModel) {
     const model = (geminiModel || '').trim().replace(/^models\//, '') || DEFAULT_GEMINI_MODEL;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
     const res = await nativeFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        body: JSON.stringify({
+            contents: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }))
+        })
     });
     if (!res.ok) {
         let msg = `Gemini ${res.status}`;
@@ -692,12 +796,10 @@ async function summarizeGemini(apiKey, prompt, geminiModel) {
         throw new Error(msg);
     }
     const data = await res.json();
-    const summary = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!summary) throw new Error(t('error.noSummary', { service: 'Gemini' }));
-    return { summary, model };
+    return { text: data.candidates?.[0]?.content?.parts?.[0]?.text, model };
 }
 
-async function summarizeOpenAICompatible(service, apiKey, prompt, openrouterModel) {
+async function callOpenAICompatible(service, apiKey, messages, openrouterModel) {
     let url, model;
     if (service === 'openai') {
         url = 'https://api.openai.com/v1/chat/completions';
@@ -717,7 +819,7 @@ async function summarizeOpenAICompatible(service, apiKey, prompt, openrouterMode
     const res = await nativeFetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] })
+        body: JSON.stringify({ model, messages: messages.map(m => ({ role: m.role, content: m.text })) })
     });
     if (!res.ok) {
         let msg = `${service} ${res.status}`;
@@ -725,14 +827,15 @@ async function summarizeOpenAICompatible(service, apiKey, prompt, openrouterMode
         throw new Error(msg);
     }
     const data = await res.json();
-    const summary = data.choices?.[0]?.message?.content;
-    if (!summary) throw new Error(t('error.noSummary', { service }));
-    return { summary, model };
+    return { text: data.choices?.[0]?.message?.content, model };
 }
 
 function renderMarkdown(text) {
     if (!text) return '';
     let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    // Set code blocks aside: nothing in them is markdown.
+    const code = [];
+    html = html.replace(/^[ \t]*```[^\n]*\n([\s\S]*?)\n?[ \t]*```[ \t]*$/gm, (_, body) => `\n\n\u0000${code.push(body) - 1}\u0000\n\n`);
     html = html.replace(/^---$/gm, '<hr>');
     html = html.replace(/^#### (.+)$/gm, '<h5>$1</h5>');
     html = html.replace(/^### (.+)$/gm, '<h4>$1</h4>');
@@ -756,8 +859,9 @@ function renderMarkdown(text) {
     html = html.replace(/<p><\/p>/g, '');
     html = html.replace(/<p>\s*(<(?:h[2-5]|ul|ol|hr)[^>]*>)/g, '$1');
     html = html.replace(/(<\/(?:h[2-5]|ul|ol|hr)>)\s*<\/p>/g, '$1');
-    html = html.replace(/\n/g, '');
-    return html;
+    // Line breaks matter inside a paragraph, not around the blocks.
+    html = html.replace(/\s*(<\/?(?:h[2-5]|ul|ol|li|hr|p)>)\s*/g, '$1').replace(/\n/g, '<br>');
+    return html.replace(/(?:<p>)?\u0000(\d+)\u0000(?:<\/p>)?/g, (_, i) => `<pre><code>${code[i]}</code></pre>`);
 }
 
 const App = {
@@ -768,6 +872,7 @@ const App = {
         I18N.hydrate();
         this.bindNav();
         this.bindHome();
+        this.bindQuestions();
         this.bindSettings();
         this.bindHistory();
         this.bindUpgrade();
@@ -835,6 +940,15 @@ const App = {
     },
 
     showPaywall(ent) {
+        this.currentEntry = null;
+        this.el('result-area').hidden = false;
+        this.el('result-meta').innerHTML = '';
+        this.el('result-actions').innerHTML = '';
+        this.el('qa-area').hidden = true;
+        this.renderPaywall(this.el('result-body'), ent, () => { this.el('result-area').hidden = true; });
+    },
+
+    renderPaywall(container, ent, onUnlocked) {
         const expired = ent && !ent.premium && !ent.trialActive;
         const price = (ent && ent.price) || "";
         const buyLabel = price ? t('paywall.buyPriced', { price }) : t('paywall.buy');
@@ -843,35 +957,34 @@ const App = {
                 <div class="paywall-badge">${expired ? "⏱" : "✨"}</div>
                 <h2 class="paywall-title">${expired ? t('paywall.expiredTitle') : t('paywall.upgradeTitle')}</h2>
                 <p class="paywall-sub">${expired ? t('paywall.expiredSub') : t('paywall.upgradeSub')}</p>
-                <button id="paywall-buy" class="primary-btn">${buyLabel}</button>
-                <button id="paywall-restore" class="ghost-btn">${t('paywall.restore')}</button>
+                <button class="paywall-buy primary-btn">${buyLabel}</button>
+                <button class="paywall-restore ghost-btn">${t('paywall.restore')}</button>
             </div>
         `;
-        this.el('result-area').hidden = false;
-        this.el('result-meta').innerHTML = '';
-        this.el('result-actions').innerHTML = '';
-        this.el('result-body').innerHTML = html;
-        this.el('paywall-buy').addEventListener('click', async () => {
-            const btn = this.el('paywall-buy');
+        container.innerHTML = html;
+        const btn = container.querySelector('.paywall-buy');
+        btn.addEventListener('click', async () => {
             btn.disabled = true;
             btn.textContent = t('paywall.purchasing');
             const res = await purchasePremium();
             this.renderTrialBadge(res || {});
             if (res && res.premium) {
+                Entitlement.cache = res;
                 this.showToast(t('toast.premiumActivated'));
-                this.el('result-area').hidden = true;
+                onUnlocked();
             } else if (res && res.success === false) {
                 this.showToast(purchaseFailureToast(res));
                 btn.disabled = false;
                 btn.textContent = buyLabel;
             }
         });
-        this.el('paywall-restore').addEventListener('click', async () => {
+        container.querySelector('.paywall-restore').addEventListener('click', async () => {
             const res = await restorePurchases();
             this.renderTrialBadge(res || {});
             if (res && res.premium) {
+                Entitlement.cache = res;
                 this.showToast(t('toast.purchaseRestored'));
-                this.el('result-area').hidden = true;
+                onUnlocked();
             } else {
                 this.showToast(t('toast.noPurchase'));
             }
@@ -951,11 +1064,7 @@ const App = {
             entry.author = tr.author;
             entry.transcript = TranscriptFetcher.toPlainText(tr.segments);
 
-            const serviceLabel = settings.aiService === 'openai' ? 'OpenAI'
-                : settings.aiService === 'openrouter' ? 'OpenRouter'
-                : settings.aiService === 'apple' ? 'Apple Intelligence'
-                : 'Gemini';
-            loadingText.textContent = t('loading.summarizing', { service: serviceLabel });
+            loadingText.textContent = t('loading.summarizing', { service: serviceLabel(settings.aiService) });
             const r = await summarize(entry.transcript, settings);
             entry.summary = r.summary;
             entry.model = r.model;
@@ -970,6 +1079,8 @@ const App = {
     },
 
     renderResult(entry) {
+        if (!this.isOnScreen(entry)) this.el('qa-input').value = '';
+        this.currentEntry = entry;
         this.el('result-area').hidden = false;
 
         this.el('result-meta').innerHTML = `
@@ -981,15 +1092,135 @@ const App = {
             <button class="icon-btn" id="copy-summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>${t('result.copy')}</button>
             <button class="icon-btn" id="share-summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>${t('result.share')}</button>
             <button class="icon-btn" id="open-yt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg>${t('result.viewYT')}</button>
+            <button class="icon-btn" id="ask-video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12a8 8 0 01-8 8H4l2-3.5A8 8 0 1121 12z"/></svg>${t('result.ask')}</button>
         `;
         this.el('copy-summary').addEventListener('click', () => {
             navigator.clipboard.writeText(entry.summary).then(() => this.showToast(t('toast.summaryCopied')));
         });
         this.el('share-summary').addEventListener('click', (ev) => shareSummary(entry, ev.currentTarget));
         this.el('open-yt').addEventListener('click', () => openExternal(entry.url));
+        this.el('ask-video').addEventListener('click', () => this.el('qa-input').focus());
 
         this.el('result-body').innerHTML = renderMarkdown(entry.summary);
+        this.el('qa-area').hidden = false;
+        this.renderThread();
         this.el('result-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+
+    // ----- Questions about the video on screen -----
+    // The entry on screen, and by video the question waiting for its answer
+    // ({ question, status }) or the one that failed ({ question, error }):
+    // opening another summary meanwhile doesn't mix the conversations, and
+    // summarizing the video again doesn't lose the one under way.
+    currentEntry: null,
+    openQuestions: {},
+
+    threadKey(entry) { return entry.videoId || entry.id; },
+    isOnScreen(entry) { return !!this.currentEntry && this.threadKey(this.currentEntry) === this.threadKey(entry); },
+
+    bindQuestions() {
+        this.el('qa-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.sendQuestion();
+        });
+    },
+
+    isWaiting(entry) {
+        const open = this.openQuestions[this.threadKey(entry)];
+        return !!open && !open.error;
+    },
+
+    async sendQuestion() {
+        const input = this.el('qa-input');
+        const question = input.value.trim();
+        const entry = this.currentEntry;
+        if (!entry || !question) return;
+        const ent = await Entitlement.get();
+        if (this.isWaiting(entry)) return;
+        if (!Entitlement.canSummarize(ent)) {
+            this.renderPaywall(this.el('qa-thread'), ent, () => this.renderThread());
+            this.el('qa-thread').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
+        const settings = Settings.load();
+        if (settings.aiService !== 'apple' && !settings.apiKey) {
+            this.showToast(t('settings.apiKeyMissing'));
+            this.showView('settings');
+            return;
+        }
+
+        input.value = '';
+        // On iPhone, put the keyboard away to leave room for the answer.
+        if (window.platform === 'ios') input.blur();
+        const open = { question, status: t('qa.thinking') };
+        this.openQuestions[this.threadKey(entry)] = open;
+        this.renderThread();
+        this.scrollToLastQuestion();
+        try {
+            if (!entry.transcript) {
+                // Summary made on another device: transcripts aren't synced.
+                open.status = t('loading.transcript');
+                this.updateThread(entry);
+                const url = entry.url || `https://www.youtube.com/watch?v=${entry.videoId}`;
+                const tr = await TranscriptFetcher.getTranscript(url);
+                const transcript = TranscriptFetcher.toPlainText(tr.segments);
+                this.updateEntry(entry, e => { e.transcript = transcript; });
+                open.status = t('qa.thinking');
+                this.updateThread(entry);
+            }
+            const answer = await askQuestion(entry.transcript, question, entry.qa || [], settings);
+            delete this.openQuestions[this.threadKey(entry)];
+            this.updateEntry(entry, e => { e.qa = [...(e.qa || []), { question, answer }]; });
+        } catch (err) {
+            open.error = t('error.prefix', { msg: err.message || String(err) });
+            // Give the question back, ready to be sent again.
+            if (this.isOnScreen(entry) && !input.value) input.value = question;
+        }
+        this.updateThread(entry);
+    },
+
+    updateEntry(entry, change) {
+        change(entry);
+        // Reopened or summarized again meanwhile: same video, another object.
+        if (this.currentEntry !== entry && this.isOnScreen(entry)) change(this.currentEntry);
+        try {
+            History.update(entry, change);
+        } catch (e) {
+            // Storage full: the answer is on screen, only the history lacks it.
+            console.error('History not saved:', e);
+            this.showToast(t('toast.historyFull'));
+        }
+    },
+
+    renderThread() {
+        if (!this.currentEntry) return;
+        const questionHTML = (q) => `<div class="qa-question">${escapeText(q)}</div>`;
+        let html = (this.currentEntry.qa || []).map(({ question, answer }) =>
+            `${questionHTML(question)}<div class="qa-answer result-body">${renderMarkdown(answer)}</div>`).join('');
+        const open = this.openQuestions[this.threadKey(this.currentEntry)];
+        if (open) {
+            html += questionHTML(open.question) + (open.error
+                ? `<div class="error-area">${escapeText(open.error)}</div>`
+                : `<div class="qa-answer qa-waiting"><span class="spinner"></span>${escapeText(open.status)}</div>`);
+        }
+        this.el('qa-thread').innerHTML = html;
+        this.el('qa-send').disabled = this.isWaiting(this.currentEntry);
+    },
+
+    lastQuestion() { return [...document.querySelectorAll('.qa-question')].pop(); },
+
+    // The status or the answer changed: follow it, unless the reader has
+    // scrolled away from the question or opened something else.
+    updateThread(entry) {
+        if (!this.isOnScreen(entry)) return;
+        const r = this.lastQuestion()?.getBoundingClientRect();
+        const watching = r && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+        this.renderThread();
+        if (watching) this.scrollToLastQuestion();
+    },
+
+    scrollToLastQuestion() {
+        this.lastQuestion()?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
 
     showError(msg) {
