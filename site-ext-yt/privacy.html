@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy — YouTube TLDW;</title>
+    <title>Privacy Policy — Recapito and YouTube TLDW;</title>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="styles.css">
     <style>
@@ -73,7 +73,7 @@
         <div class="nav-inner">
             <a href="index.html" class="nav-logo">
                 <img src="logo.png" alt="Logo" width="36" height="36">
-                <span>YouTube TLDW;</span>
+                <span>Recapito</span>
             </a>
             <a href="https://github.com/isebmo/youtube-tldw" target="_blank" class="nav-link">GitHub</a>
         </div>
@@ -82,30 +82,37 @@
     <main class="privacy">
 
         <h1>Privacy Policy</h1>
-        <p class="last-updated">Last updated: March 27, 2026</p>
+        <p class="last-updated">Last updated: December 29, 2026</p>
 
         <div class="privacy-card">
-            <p>YouTube TLDW; does not collect, store, or transmit any personal data. Your API key and settings never leave your browser.</p>
+            <p>We do not collect any personal data and we run no server. Your API key, settings and summaries stay in your browser or, with the Recapito app, on your devices and in your own iCloud account.</p>
         </div>
 
-        <h2>What data does the extension access?</h2>
-        <p>When you click "Summarize" on a YouTube video, the extension:</p>
+        <p>This policy covers Recapito, the app and Safari extension for Mac, iPhone and iPad, and YouTube TLDW;, the browser extension for Firefox and Chrome.</p>
+
+        <h2>What data is accessed?</h2>
+        <p>When you ask for a summary of a YouTube video, Recapito or the extension:</p>
         <ul>
             <li>Reads the video transcript from YouTube using YouTube's public InnerTube API.</li>
-            <li>Sends the transcript text to the AI service you selected (Gemini, OpenAI, or OpenRouter) to generate a summary.</li>
+            <li>Generates the summary with the AI service you selected. With Apple Intelligence (Recapito only), the transcript is processed on your device. With Gemini, OpenAI, or OpenRouter, the transcript text is sent to that service.</li>
         </ul>
 
         <h2>What data is stored?</h2>
-        <p>The extension stores the following in your browser's local extension storage (<code>browser.storage.sync</code> / <code>chrome.storage.sync</code>):</p>
+        <p>The Firefox and Chrome extension stores the following in your browser's extension storage (<code>browser.storage.sync</code> / <code>chrome.storage.sync</code>), which your browser may sync between your own devices if you turned sync on:</p>
         <ul>
             <li>Your AI service API key</li>
             <li>Your selected AI service (Gemini, OpenAI, or OpenRouter)</li>
             <li>Your custom prompt instructions (if any)</li>
         </ul>
-        <p>This data stays entirely in your browser and is never sent to any server controlled by us.</p>
+        <p>Recapito stores the same settings on your device. It also keeps:</p>
+        <ul>
+            <li>Your API key, if you add one, in the iCloud Keychain</li>
+            <li>Your summary history (video title, link, channel and summary), synced between your devices through your private iCloud database</li>
+        </ul>
+        <p>You can delete summaries from the History tab. We have no access to your iCloud data, and none of this data is ever sent to a server controlled by us.</p>
 
         <h2>What data is shared with third parties?</h2>
-        <p>When you request a summary, the video transcript is sent to the AI provider you chose. No other data is shared. The extension does not add tracking parameters, identifiers, or personal information to these requests.</p>
+        <p>When you request a summary or ask a question about a video, the video transcript, your question and your custom instructions are sent to the AI provider you chose, unless you use Apple Intelligence. We do not add tracking parameters, identifiers, or personal information to these requests.</p>
         <p>Please review the privacy policy of your chosen AI provider:</p>
         <ul>
             <li><a href="https://ai.google.dev/gemini-api/terms" target="_blank">Google Gemini API Terms</a></li>
@@ -114,10 +121,10 @@
         </ul>
 
         <h2>Analytics and tracking</h2>
-        <p>The extension does not include any analytics, telemetry, or tracking code. There are no cookies, no fingerprinting, and no remote logging.</p>
+        <p>Recapito and the extension do not include any analytics, telemetry, or tracking code. There are no cookies, no fingerprinting, and no remote logging.</p>
 
         <h2>No account required</h2>
-        <p>The extension does not require you to create an account or sign in. There is no user registration and no server-side component.</p>
+        <p>You do not need to create an account or sign in. There is no user registration and no server-side component. The Premium purchase in Recapito is handled entirely by Apple.</p>
 
         <h2>Open source</h2>
         <p>The full source code is available on <a href="https://github.com/isebmo/youtube-tldw" target="_blank">GitHub</a>. You can inspect every line of code to verify these claims.</p>
