@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "06CE40722F65B6900033F67C"
-               BuildableName = "YouTube TLDW.app"
+               BuildableName = "Recapito.app"
                BlueprintName = "YouTube TLDW (iOS)"
                ReferencedContainer = "container:YouTube TLDW.xcodeproj">
             </BuildableReference>
@@ -44,7 +44,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "06CE40722F65B6900033F67C"
-            BuildableName = "YouTube TLDW.app"
+            BuildableName = "Recapito.app"
             BlueprintName = "YouTube TLDW (iOS)"
             ReferencedContainer = "container:YouTube TLDW.xcodeproj">
          </BuildableReference>
@@ -64,7 +64,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "06CE40722F65B6900033F67C"
-            BuildableName = "YouTube TLDW.app"
+            BuildableName = "Recapito.app"
             BlueprintName = "YouTube TLDW (iOS)"
             ReferencedContainer = "container:YouTube TLDW.xcodeproj">
          </BuildableReference>

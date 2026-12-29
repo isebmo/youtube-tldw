@@ -1,8 +1,8 @@
 {
-  "extName": { "message": "YouTube TLDW;" },
+  "extName": { "message": "Recapito" },
   "extDescription": { "message": "Résume des vidéos YouTube à l'aide de l'IA" },
 
-  "optionsPageTitle": { "message": "YouTube TLDW; — Options" },
+  "optionsPageTitle": { "message": "Recapito — Options" },
   "optionsHeading": { "message": "Options de l'extension" },
   "aiServiceLabel": { "message": "Service d'IA :" },
   "serviceOpenAI": { "message": "OpenAI" },
@@ -103,6 +103,6 @@
   "errorCopied": { "message": "Copié !" },
   "errorDetails": { "message": "Détails techniques" },
   "historyTitle": {"message": "Historique"},
-  "historyEmpty": {"message": "Aucun résumé pour l'instant. Les résumés faits ici ou dans l'app YouTube TLDW apparaissent ici."},
+  "historyEmpty": {"message": "Aucun résumé pour l'instant. Les résumés faits ici ou dans l'app Recapito apparaissent ici."},
   "savedSummary": {"message": "Résumé enregistré · $DATE$", "placeholders": {"date": {"content": "$1"}}}
 }

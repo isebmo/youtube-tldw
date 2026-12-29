@@ -1,6 +1,6 @@
 //
 //  AppleIntelligenceEngine.swift
-//  YouTube TLDW;
+//  Recapito
 //
 //  On-device summarization via Apple Intelligence (Foundation Models).
 //  Shared by the container app and the Safari extension targets.

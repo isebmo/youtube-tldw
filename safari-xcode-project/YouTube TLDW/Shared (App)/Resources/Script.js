@@ -39,7 +39,7 @@ const I18N_DICT = {
         "trial.expired": "Trial expired · Premium required",
         "trial.upgradePriced": "Upgrade to Premium · {price}",
         "paywall.expiredTitle": "Free trial ended",
-        "paywall.expiredSub": "To keep summarizing videos, unlock YouTube TLDW; Premium.",
+        "paywall.expiredSub": "To keep summarizing videos, unlock Recapito Premium.",
         "paywall.upgradeTitle": "Upgrade to Premium",
         "paywall.upgradeSub": "Unlimited summaries, one-time purchase.",
         "paywall.buy": "Buy Premium",
@@ -57,7 +57,7 @@ const I18N_DICT = {
         "result.copy": "Copy",
         "result.share": "Share",
         "result.viewYT": "View on YouTube",
-        "about.versionPrefix": "YouTube TLDW; — version",
+        "about.versionPrefix": "Recapito — version",
         "about.sharedKey": "The Safari extension uses the same API key.",
         "tab.home": "Home",
         "tab.history": "History",
@@ -113,7 +113,7 @@ const I18N_DICT = {
         "trial.expired": "Essai expiré · Premium requis",
         "trial.upgradePriced": "Passer à Premium · {price}",
         "paywall.expiredTitle": "Essai gratuit terminé",
-        "paywall.expiredSub": "Pour continuer à résumer des vidéos, débloque YouTube TLDW; Premium.",
+        "paywall.expiredSub": "Pour continuer à résumer des vidéos, débloque Recapito Premium.",
         "paywall.upgradeTitle": "Passer à Premium",
         "paywall.upgradeSub": "Résumés illimités, achat unique.",
         "paywall.buy": "Acheter Premium",
@@ -131,7 +131,7 @@ const I18N_DICT = {
         "result.copy": "Copier",
         "result.share": "Partager",
         "result.viewYT": "Voir sur YouTube",
-        "about.versionPrefix": "YouTube TLDW; — version",
+        "about.versionPrefix": "Recapito — version",
         "about.sharedKey": "L'extension Safari utilise la même clé API.",
         "tab.home": "Accueil",
         "tab.history": "Historique",
@@ -712,7 +712,7 @@ async function summarizeOpenAICompatible(service, apiKey, prompt, openrouterMode
     };
     if (service === 'openrouter') {
         headers['HTTP-Referer'] = 'https://github.com/sebastienmouret/firefox-ext-yt';
-        headers['X-Title'] = 'YouTube TLDW';
+        headers['X-Title'] = 'Recapito';
     }
     const res = await nativeFetch(url, {
         method: 'POST',

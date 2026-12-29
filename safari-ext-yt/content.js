@@ -57,7 +57,7 @@ function ytsErrorReport(error, action) {
     const stack = details.stack || error?.stack;
     delete details.stack;
     const lines = [
-        `YouTube TLDW ${chrome.runtime.getManifest().version} — error report`,
+        `Recapito ${chrome.runtime.getManifest().version} — error report`,
         `Date: ${new Date().toISOString()}`,
         `Action: ${action}`,
         `Page: ${location.href}`,
@@ -531,7 +531,7 @@ class YouTubeSummarizerUI {
         return this.isVideoPage() ? new URLSearchParams(window.location.search).get('v') : null;
     }
 
-    // ----- History (shared with the YouTube TLDW app) -----
+    // ----- History (shared with the Recapito app) -----
 
     _formatDate(ms) {
         try { return new Date(ms).toLocaleDateString(chrome.i18n.getUILanguage(), { day: 'numeric', month: 'short', year: 'numeric' }); }
@@ -808,7 +808,7 @@ class YouTubeSummarizerUI {
     // technical report, so users can send us something we can debug.
     renderError(container, prefixKey, error, action) {
         const report = ytsErrorReport(error, action);
-        console.error('[YouTube TLDW]', report);
+        console.error('[Recapito]', report);
 
         const box = document.createElement('div');
         box.className = 'yts-error';

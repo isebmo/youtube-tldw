@@ -14,8 +14,8 @@
 		06CE407F2F65B6900033F67C /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 06CE407D2F65B6900033F67C /* Main.storyboard */; };
 		06CE40882F65B6900033F67C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06CE40872F65B6900033F67C /* AppDelegate.swift */; };
 		06CE408B2F65B6900033F67C /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 06CE40892F65B6900033F67C /* Main.storyboard */; };
-		06CE40922F65B6900033F67C /* YouTube TLDW Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 06CE40912F65B6900033F67C /* YouTube TLDW Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		06CE409C2F65B6900033F67C /* YouTube TLDW Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 06CE409B2F65B6900033F67C /* YouTube TLDW Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		06CE40922F65B6900033F67C /* Recapito Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 06CE40912F65B6900033F67C /* Recapito Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		06CE409C2F65B6900033F67C /* Recapito Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 06CE409B2F65B6900033F67C /* Recapito Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		06CE40A12F65B6900033F67C /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 06CE40662F65B68F0033F67C /* Main.html */; };
 		06CE40A22F65B6900033F67C /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 06CE40662F65B68F0033F67C /* Main.html */; };
 		06CE40A32F65B6900033F67C /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 06CE40682F65B68F0033F67C /* Icon.png */; };
@@ -92,7 +92,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				064965002FA8A5C4000FDF31 /* ShareExtension.appex in Embed Foundation Extensions */,
-				06CE40922F65B6900033F67C /* YouTube TLDW Extension.appex in Embed Foundation Extensions */,
+				06CE40922F65B6900033F67C /* Recapito Extension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -103,7 +103,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				06CE409C2F65B6900033F67C /* YouTube TLDW Extension.appex in Embed Foundation Extensions */,
+				06CE409C2F65B6900033F67C /* Recapito Extension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -120,19 +120,19 @@
 		06CE406B2F65B68F0033F67C /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 		06CE406C2F65B6900033F67C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		06CE406E2F65B6900033F67C /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
-		06CE40732F65B6900033F67C /* YouTube TLDW.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "YouTube TLDW.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		06CE40732F65B6900033F67C /* Recapito.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Recapito.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		06CE40762F65B6900033F67C /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		06CE40782F65B6900033F67C /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		06CE407B2F65B6900033F67C /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		06CE407E2F65B6900033F67C /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		06CE40802F65B6900033F67C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		06CE40852F65B6900033F67C /* YouTube TLDW.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "YouTube TLDW.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		06CE40852F65B6900033F67C /* Recapito.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Recapito.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		06CE40872F65B6900033F67C /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		06CE408A2F65B6900033F67C /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		06CE408C2F65B6900033F67C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		06CE40912F65B6900033F67C /* YouTube TLDW Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "YouTube TLDW Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		06CE40912F65B6900033F67C /* Recapito Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Recapito Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		06CE40962F65B6900033F67C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		06CE409B2F65B6900033F67C /* YouTube TLDW Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "YouTube TLDW Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		06CE409B2F65B6900033F67C /* Recapito Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Recapito Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		06CE40A02F65B6900033F67C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		06CE40C02F65B6900033F67C /* styles.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = styles.css; path = Resources/styles.css; sourceTree = "<group>"; };
 		06CE40C12F65B6900033F67C /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = Resources/background.js; sourceTree = "<group>"; };
@@ -267,10 +267,10 @@
 		06CE40742F65B6900033F67C /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				06CE40732F65B6900033F67C /* YouTube TLDW.app */,
-				06CE40852F65B6900033F67C /* YouTube TLDW.app */,
-				06CE40912F65B6900033F67C /* YouTube TLDW Extension.appex */,
-				06CE409B2F65B6900033F67C /* YouTube TLDW Extension.appex */,
+				06CE40732F65B6900033F67C /* Recapito.app */,
+				06CE40852F65B6900033F67C /* Recapito.app */,
+				06CE40912F65B6900033F67C /* Recapito Extension.appex */,
+				06CE409B2F65B6900033F67C /* Recapito Extension.appex */,
 				064964F62FA8A5C4000FDF31 /* ShareExtension.appex */,
 			);
 			name = Products;
@@ -371,7 +371,7 @@
 			);
 			name = "YouTube TLDW (iOS)";
 			productName = "YouTube TLDW (iOS)";
-			productReference = 06CE40732F65B6900033F67C /* YouTube TLDW.app */;
+			productReference = 06CE40732F65B6900033F67C /* Recapito.app */;
 			productType = "com.apple.product-type.application";
 		};
 		06CE40842F65B6900033F67C /* YouTube TLDW (macOS) */ = {
@@ -390,7 +390,7 @@
 			);
 			name = "YouTube TLDW (macOS)";
 			productName = "YouTube TLDW (macOS)";
-			productReference = 06CE40852F65B6900033F67C /* YouTube TLDW.app */;
+			productReference = 06CE40852F65B6900033F67C /* Recapito.app */;
 			productType = "com.apple.product-type.application";
 		};
 		06CE40902F65B6900033F67C /* YouTube TLDW Extension (iOS) */ = {
@@ -407,7 +407,7 @@
 			);
 			name = "YouTube TLDW Extension (iOS)";
 			productName = "YouTube TLDW Extension (iOS)";
-			productReference = 06CE40912F65B6900033F67C /* YouTube TLDW Extension.appex */;
+			productReference = 06CE40912F65B6900033F67C /* Recapito Extension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		06CE409A2F65B6900033F67C /* YouTube TLDW Extension (macOS) */ = {
@@ -424,7 +424,7 @@
 			);
 			name = "YouTube TLDW Extension (macOS)";
 			productName = "YouTube TLDW Extension (macOS)";
-			productReference = 06CE409B2F65B6900033F67C /* YouTube TLDW Extension.appex */;
+			productReference = 06CE409B2F65B6900033F67C /* Recapito Extension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -664,7 +664,7 @@
 				DEVELOPMENT_TEAM = 2T8A23HDD8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ShareExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = Recapito;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -695,7 +695,7 @@
 				DEVELOPMENT_TEAM = 2T8A23HDD8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ShareExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = Recapito;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -841,7 +841,7 @@
 				DEVELOPMENT_TEAM = 2T8A23HDD8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW Extension";
+				INFOPLIST_KEY_CFBundleDisplayName = "Recapito Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -855,7 +855,7 @@
 					SafariServices,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw.Extension";
-				PRODUCT_NAME = "YouTube TLDW Extension";
+				PRODUCT_NAME = "Recapito Extension";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -876,7 +876,7 @@
 				DEVELOPMENT_TEAM = 2T8A23HDD8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW Extension";
+				INFOPLIST_KEY_CFBundleDisplayName = "Recapito Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -890,7 +890,7 @@
 					SafariServices,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw.Extension";
-				PRODUCT_NAME = "YouTube TLDW Extension";
+				PRODUCT_NAME = "Recapito Extension";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -914,7 +914,7 @@
 				DEVELOPMENT_TEAM = 2T8A23HDD8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (App)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW";
+				INFOPLIST_KEY_CFBundleDisplayName = Recapito;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
@@ -933,7 +933,7 @@
 					WebKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw";
-				PRODUCT_NAME = "YouTube TLDW";
+				PRODUCT_NAME = Recapito;
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -956,7 +956,7 @@
 				DEVELOPMENT_TEAM = 2T8A23HDD8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (App)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW";
+				INFOPLIST_KEY_CFBundleDisplayName = Recapito;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
@@ -975,7 +975,7 @@
 					WebKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw";
-				PRODUCT_NAME = "YouTube TLDW";
+				PRODUCT_NAME = Recapito;
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1000,7 +1000,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "macOS (Extension)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW Extension";
+				INFOPLIST_KEY_CFBundleDisplayName = "Recapito Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1014,7 +1014,7 @@
 					SafariServices,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw.Extension";
-				PRODUCT_NAME = "YouTube TLDW Extension";
+				PRODUCT_NAME = "Recapito Extension";
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1037,7 +1037,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "macOS (Extension)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW Extension";
+				INFOPLIST_KEY_CFBundleDisplayName = "Recapito Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1051,7 +1051,7 @@
 					SafariServices,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw.Extension";
-				PRODUCT_NAME = "YouTube TLDW Extension";
+				PRODUCT_NAME = "Recapito Extension";
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1077,7 +1077,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "macOS (App)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW";
+				INFOPLIST_KEY_CFBundleDisplayName = Recapito;
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1093,7 +1093,7 @@
 					WebKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw";
-				PRODUCT_NAME = "YouTube TLDW";
+				PRODUCT_NAME = Recapito;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1120,7 +1120,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "macOS (App)/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "YouTube TLDW";
+				INFOPLIST_KEY_CFBundleDisplayName = Recapito;
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1136,7 +1136,7 @@
 					WebKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.mouret.youtube-tldw";
-				PRODUCT_NAME = "YouTube TLDW";
+				PRODUCT_NAME = Recapito;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

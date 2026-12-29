@@ -672,7 +672,7 @@ import AppIntents
 @available(iOS 16.0, macOS 13.0, *)
 struct SummarizeVideoIntent: AppIntent {
     static var title: LocalizedStringResource = "Summarize a YouTube video"
-    static var description = IntentDescription("Opens YouTube TLDW; and summarizes a YouTube video from its URL.")
+    static var description = IntentDescription("Opens Recapito and summarizes a YouTube video from its URL.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Video URL", description: "The link to a YouTube video (youtube.com/watch?v=… or youtu.be/…)")

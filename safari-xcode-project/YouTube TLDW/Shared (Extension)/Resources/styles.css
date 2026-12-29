@@ -276,7 +276,7 @@ html[dark] :root,
     font-family: 'Consolas', 'Monaco', monospace;
 }
 
-/* History (shared with the YouTube TLDW app) */
+/* History (shared with the Recapito app) */
 .yts-saved-note {
     font-size: 12px;
     color: var(--yts-text-dim);

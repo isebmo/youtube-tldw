@@ -77,7 +77,7 @@ function nativeKeychain(message) {
 }
 
 // ----- Shared with the app (App Group) ----------------------------------------
-// The service, models and custom prompt are shared with the YouTube TLDW app;
+// The service, models and custom prompt are shared with the Recapito app;
 // `settingsUpdatedAt` stamps each side's last change and the newest copy wins.
 // On a tie (neither stamped yet), the app's settings win.
 const SHARED_SETTING_KEYS = ['aiService', 'userPrompt', 'geminiModel', 'openrouterModel'];
