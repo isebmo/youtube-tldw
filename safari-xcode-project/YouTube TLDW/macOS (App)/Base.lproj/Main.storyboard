@@ -88,6 +88,36 @@
                                     </items>
                                 </menu>
                             </menuItem>
+                            <menuItem title="Window" id="wNd-Mn-I01">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Window" systemMenu="window" id="wNd-Mn-S01">
+                                    <items>
+                                        <menuItem title="Close" keyEquivalent="w" id="wNd-It-I01">
+                                            <connections>
+                                                <action selector="performClose:" target="Ady-hI-5gd" id="wNd-It-A01"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Minimize" keyEquivalent="m" id="wNd-It-I02">
+                                            <connections>
+                                                <action selector="performMiniaturize:" target="Ady-hI-5gd" id="wNd-It-A02"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Zoom" id="wNd-It-I03">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="performZoom:" target="Ady-hI-5gd" id="wNd-It-A03"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="wNd-It-I04"/>
+                                        <menuItem title="Bring All to Front" id="wNd-It-I05">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="arrangeInFront:" target="Ady-hI-5gd" id="wNd-It-A05"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
                             <menuItem title="Help" id="wpr-3q-Mcd">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Help" systemMenu="help" id="F2S-fz-NVQ">
