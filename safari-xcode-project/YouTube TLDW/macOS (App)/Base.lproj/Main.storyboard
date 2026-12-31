@@ -49,6 +49,45 @@
                                     </items>
                                 </menu>
                             </menuItem>
+                            <menuItem title="Edit" id="eDt-Mn-I01">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Edit" id="eDt-Mn-S01">
+                                    <items>
+                                        <menuItem title="Undo" keyEquivalent="z" id="eDt-Un-I02">
+                                            <connections>
+                                                <action selector="undo:" target="Ady-hI-5gd" id="eDt-Un-A02"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Redo" keyEquivalent="Z" id="eDt-Re-I03">
+                                            <connections>
+                                                <action selector="redo:" target="Ady-hI-5gd" id="eDt-Re-A03"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="eDt-Sp-I04"/>
+                                        <menuItem title="Cut" keyEquivalent="x" id="eDt-Cu-I05">
+                                            <connections>
+                                                <action selector="cut:" target="Ady-hI-5gd" id="eDt-Cu-A05"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Copy" keyEquivalent="c" id="eDt-Co-I06">
+                                            <connections>
+                                                <action selector="copy:" target="Ady-hI-5gd" id="eDt-Co-A06"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Paste" keyEquivalent="v" id="eDt-Pa-I07">
+                                            <connections>
+                                                <action selector="paste:" target="Ady-hI-5gd" id="eDt-Pa-A07"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="eDt-Sp-I08"/>
+                                        <menuItem title="Select All" keyEquivalent="a" id="eDt-Sa-I09">
+                                            <connections>
+                                                <action selector="selectAll:" target="Ady-hI-5gd" id="eDt-Sa-A09"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
                             <menuItem title="Help" id="wpr-3q-Mcd">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Help" systemMenu="help" id="F2S-fz-NVQ">
