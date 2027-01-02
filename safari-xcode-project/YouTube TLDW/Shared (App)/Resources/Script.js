@@ -55,6 +55,7 @@ const I18N_DICT = {
         "toast.noPurchase": "No purchase found.",
         "toast.summaryCopied": "Summary copied.",
         "toast.transcriptCopied": "Transcript copied.",
+        "toast.transcriptReady": "Transcript ready: press again to copy it.",
         "toast.historyFull": "Storage full: this answer won't be kept in the history.",
         "result.copy": "Copy",
         "result.copyTranscript": "Copy transcript",
@@ -139,6 +140,7 @@ const I18N_DICT = {
         "toast.noPurchase": "Aucun achat trouvé.",
         "toast.summaryCopied": "Résumé copié.",
         "toast.transcriptCopied": "Transcription copiée.",
+        "toast.transcriptReady": "Transcription prête : appuie de nouveau pour la copier.",
         "toast.historyFull": "Mémoire pleine : cette réponse ne sera pas gardée dans l'historique.",
         "result.copy": "Copier",
         "result.copyTranscript": "Copier la transcription",
@@ -385,21 +387,49 @@ Settings.applyShared = function (shared) {
 };
 window.__tldwApplySharedSettings = (shared) => Settings.applyShared(shared);
 
+// Questions are only ever added, on any device: keep them all, once. Same rule
+// as mergedQuestions in SharedStore.swift.
+function mergeQA(a, b) {
+    const all = new Map();
+    for (const qa of [...(a || []), ...(b || [])]) {
+        const key = JSON.stringify([qa.question, qa.answer]);
+        if (!all.has(key)) all.set(key, { question: qa.question, answer: qa.answer, at: qa.at || 0 });
+    }
+    return [...all.values()].sort((x, y) => x.at - y.at);
+}
+
+// Completes an entry with what another copy of it knows. Returns true if it
+// learned something.
+function absorb(entry, other) {
+    let learned = false;
+    if (!entry.transcript && other.transcript) {
+        entry.transcript = other.transcript;
+        learned = true;
+    }
+    const qa = mergeQA(entry.qa, other.qa);
+    if (qa.length > (entry.qa || []).length) {
+        entry.qa = qa;
+        learned = true;
+    }
+    return learned;
+}
+
 // Every local change is mirrored to CloudKit by the native side (which queues
 // it while offline); changes made on the other devices come back through
 // window.__tldwApplyCloudHistory.
 const CloudHistory = {
     SEEDED_KEY: 'tldw.history.cloudSeeded',
-    TRANSCRIPTS_SEEDED_KEY: 'tldw.history.transcriptsSeeded',
+    DETAILS_SEEDED_KEY: 'tldw.history.detailsSeeded',
     send(saves, deletes) {
         if (!saves.length && !deletes.length) return;
         try { window.webkit.messageHandlers.historyChanged.postMessage({ saves, deletes }); } catch (e) {}
     },
-    // Transcripts of summaries that are already synced.
-    sendTranscripts(entries) {
-        const transcripts = entries.filter(e => e.transcript).map(({ id, transcript }) => ({ id, transcript }));
-        if (!transcripts.length) return;
-        try { window.webkit.messageHandlers.historyChanged.postMessage({ transcripts }); } catch (e) {}
+    // Transcripts and questions of summaries that are already synced.
+    sendDetails(entries) {
+        const details = entries.filter(e => e.transcript || e.qa?.length)
+            .map(({ id, transcript, qa }) => ({ id, ...(transcript && { transcript }), ...(qa && { qa }) }));
+        if (!details.length) return;
+        try { window.webkit.messageHandlers.historyChanged.postMessage({ details }); } catch (e) {}
     },
     // The transcript kept by the native side, on this device or in iCloud.
     async transcript(id) {
@@ -407,7 +437,7 @@ const CloudHistory = {
         catch (e) { return ''; }
     },
     // The Safari extension reads the history from the App Group: keep a copy
-    // there (transcripts and questions stay here).
+    // there (the native side shares transcripts and questions separately).
     mirror() {
         const light = History.list().map(({ transcript, qa, ...e }) => e);
         try { window.webkit.messageHandlers.historyMirror.postMessage(light); } catch (e) {}
@@ -418,11 +448,11 @@ const CloudHistory = {
             this.send(History.list(), []);
             localStorage.setItem(this.SEEDED_KEY, '1');
         }
-        // Same for the transcripts, which weren't synced at first.
-        if (!localStorage.getItem(this.TRANSCRIPTS_SEEDED_KEY)) {
-            this.sendTranscripts(History.list());
+        // Same for transcripts and questions, which weren't synced at first.
+        if (!localStorage.getItem(this.DETAILS_SEEDED_KEY)) {
+            this.sendDetails(History.list());
             // Storage full: sent again next time, the native side skips known ones.
-            try { localStorage.setItem(this.TRANSCRIPTS_SEEDED_KEY, '1'); } catch (e) {}
+            try { localStorage.setItem(this.DETAILS_SEEDED_KEY, '1'); } catch (e) {}
         }
     }
 };
@@ -434,31 +464,30 @@ const History = {
         try { return JSON.parse(localStorage.getItem(this.KEY) || '[]'); }
         catch (e) { return []; }
     },
-    // Newest first, one entry per video, capped. Returns the ids dropped.
+    // Newest first, one entry per video (a summary wins over questions asked
+    // without one), capped. Returns the ids dropped, and the entries that took
+    // over the transcript or the questions of a dropped one.
     _store(all) {
-        all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
         const byVideo = new Map();
-        const kept = [];
         const dropped = [];
-        for (const e of all) {
-            const newer = e.videoId && byVideo.get(e.videoId);
-            if (newer) {
-                this._inherit(newer, e);
+        const enriched = new Set();
+        const unique = [];
+        for (const e of all.sort((a, b) => !!b.summary - !!a.summary || newest(a, b))) {
+            const winner = e.videoId && byVideo.get(e.videoId);
+            if (winner) {
+                if (absorb(winner, e)) enriched.add(winner);
                 dropped.push(e.id);
                 continue;
             }
             if (e.videoId) byVideo.set(e.videoId, e);
-            if (kept.length >= this.MAX) { dropped.push(e.id); continue; }
-            kept.push(e);
+            unique.push(e);
         }
+        unique.sort(newest);
+        const kept = unique.slice(0, this.MAX);
+        dropped.push(...unique.slice(this.MAX).map(e => e.id));
         this._write(kept);
-        return dropped;
-    },
-    // What a newer summary of the same video lacks is taken from the older one.
-    _inherit(newer, older) {
-        for (const key of ['transcript', 'qa']) {
-            if (!newer[key] && older[key]) newer[key] = older[key];
-        }
+        return { dropped, enriched: kept.filter(e => enriched.has(e)) };
     },
     // The WebView gives us about 5 MB. When it is full, let go of the oldest
     // transcripts (the native side has them too) rather than lose a summary.
@@ -476,17 +505,21 @@ const History = {
             }
         }
     },
-    // Transcript and questions: not part of the synced entry. It may have been
-    // replaced by a newer summary of the same video.
-    update({ id, videoId }, change) {
+    // The entry may have been replaced by a newer summary of the same video.
+    find({ id, videoId }, all = this.list()) {
+        return all.find(e => e.id === id) || all.find(e => videoId && e.videoId === videoId);
+    },
+    // Changes the transcript or the questions. Returns the entry, if it exists.
+    update(target, change) {
         const all = this.list();
-        const entry = all.find(e => e.id === id) || all.find(e => videoId && e.videoId === videoId);
-        if (!entry) return;
+        const entry = this.find(target, all);
+        if (!entry) return null;
         change(entry);
         this._write(all);
+        return entry;
     },
     add(entry) {
-        const dropped = this._store([entry, ...this.list().filter(e => e.id !== entry.id)]);
+        const { dropped } = this._store([entry, ...this.list().filter(e => e.id !== entry.id)]);
         CloudHistory.send([entry], dropped);
         CloudHistory.mirror();
     },
@@ -501,18 +534,27 @@ const History = {
         CloudHistory.send([], ids);
         CloudHistory.mirror();
     },
-    // Summaries made in the Safari extension. Returns true once stored, so the
-    // native side knows it can drop them.
+    // Summaries made in the Safari extension, and questions asked there about
+    // existing ones. Returns true once stored, so the native side knows it can
+    // drop them.
     importFromExtension(entries) {
         const local = this.list();
         const known = new Set(local.map(e => e.id));
-        const fresh = (entries || []).filter(e => e && e.id && e.summary && !known.has(e.id));
+        const valid = (entries || []).filter(e => e && e.id);
+        if (!valid.length) return true;
+        const isNew = (e) => !e.detailsOnly && !known.has(e.id);
+        const fresh = valid.filter(e => isNew(e) && (e.summary || e.qa?.length));
         if (fresh.length) {
-            const dropped = new Set(this._store([...fresh, ...local]));
-            CloudHistory.send(fresh.filter(e => !dropped.has(e.id)), [...dropped].filter(id => known.has(id)));
-            CloudHistory.mirror();
-            if (typeof App !== 'undefined') App.refreshHistoryList();
+            const { dropped, enriched } = this._store([...fresh, ...local]);
+            CloudHistory.send(fresh.filter(e => !dropped.includes(e.id)), dropped);
+            CloudHistory.sendDetails(enriched);
         }
+        for (const details of valid.filter(e => !isNew(e))) {
+            const entry = this.update(details, e => absorb(e, details));
+            if (entry) CloudHistory.sendDetails([entry]);
+        }
+        CloudHistory.mirror();
+        if (typeof App !== 'undefined') App.refreshHistory();
         return true;
     },
     get(id) { return this.list().find(e => e.id === id); },
@@ -523,20 +565,24 @@ const History = {
         const byId = new Map(local.filter(e => !deletions.has(e.id)).map(e => [e.id, e]));
         for (const u of (changes && changes.upserts) || []) {
             if (!u || !u.id) continue;
-            // Keep the local transcript and questions, which don't come with it.
-            byId.set(u.id, Object.assign({}, byId.get(u.id) || {}, u));
+            const known = byId.get(u.id);
+            const entry = { ...known, ...u };
+            if (known) absorb(entry, known);
+            byId.set(u.id, entry);
         }
         const all = [...byId.values()];
+        const inherited = [];
         // Summarized again on another device: it deleted the entry it replaced.
         for (const old of local.filter(e => e.videoId && deletions.has(e.id))) {
             const newer = all.find(e => e.videoId === old.videoId);
-            if (newer) this._inherit(newer, old);
+            if (newer && absorb(newer, old)) inherited.push(newer);
         }
-        const dropped = this._store(all);
+        const { dropped, enriched } = this._store(all);
         // Two devices summarized the same video: converge on the newest.
         CloudHistory.send([], dropped);
+        CloudHistory.sendDetails([...new Set([...inherited.filter(e => !dropped.includes(e.id)), ...enriched])]);
         CloudHistory.mirror();
-        if (typeof App !== 'undefined') App.refreshHistoryList();
+        if (typeof App !== 'undefined') App.refreshHistory();
     }
 };
 window.__tldwApplyCloudHistory = (changes) => History.applyRemote(changes);
@@ -590,6 +636,21 @@ class TranscriptFetcher {
     }
 
     static toPlainText(segments) { return segments.map(s => s.text).join(' '); }
+
+    // How a transcript is kept: one "[1:02] text" line per caption. The ones
+    // kept before that are plain text, without timestamps.
+    static toTimedText(segments) {
+        return segments.map(s => (s.timestamp ? `[${s.timestamp}] ` : '') + s.text.replace(/\s+/g, ' ').trim()).join('\n');
+    }
+
+    static fromTimedText(text) {
+        const lines = text.split('\n').map(line => line.match(/^\[((?:\d+:)?\d+:\d\d)\] ?(.*)$/));
+        if (!lines.every(Boolean)) return [{ text, start: 0, timestamp: '' }];
+        return lines.map(([, timestamp, text]) => ({ text, start: this.parseTimestamp(timestamp), timestamp }));
+    }
+
+    // The text alone, for the AI and for copying.
+    static plain(transcript) { return this.toPlainText(this.fromTimedText(transcript)); }
 
     // Timestamps in the transcript panel are display strings ("1:02:03").
     static parseTimestamp(ts) {
@@ -1101,10 +1162,10 @@ const App = {
             entry.videoId = tr.videoId;
             entry.title = tr.title;
             entry.author = tr.author;
-            entry.transcript = TranscriptFetcher.toPlainText(tr.segments);
+            entry.transcript = TranscriptFetcher.toTimedText(tr.segments);
 
             loadingText.textContent = t('loading.summarizing', { service: serviceLabel(settings.aiService) });
-            const r = await summarize(entry.transcript, settings);
+            const r = await summarize(TranscriptFetcher.plain(entry.transcript), settings);
             entry.summary = r.summary;
             entry.model = r.model;
 
@@ -1134,6 +1195,8 @@ const App = {
             <button class="icon-btn" id="open-yt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg>${t('result.viewYT')}</button>
             <button class="icon-btn" id="ask-video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12a8 8 0 01-8 8H4l2-3.5A8 8 0 1121 12z"/></svg>${t('result.ask')}</button>
         `;
+        // Questions asked in Safari without a summary.
+        this.el('copy-summary').hidden = this.el('share-summary').hidden = !entry.summary;
         this.el('copy-summary').addEventListener('click', () => this.copySummary(entry));
         this.el('copy-transcript').addEventListener('click', (ev) => this.copyTranscript(entry, ev.currentTarget));
         this.el('share-summary').addEventListener('click', (ev) => shareSummary(entry, ev.currentTarget));
@@ -1151,9 +1214,8 @@ const App = {
     async ensureTranscript(entry) {
         if (entry.transcript) return entry.transcript;
         const synced = await CloudHistory.transcript(entry.id);
-        const transcript = synced || TranscriptFetcher.toPlainText((await TranscriptFetcher.getTranscript(videoUrl(entry))).segments);
+        const transcript = synced || TranscriptFetcher.toTimedText((await TranscriptFetcher.getTranscript(videoUrl(entry))).segments);
         this.updateEntry(entry, e => { e.transcript = transcript; });
-        if (!synced && History.get(entry.id)) CloudHistory.sendTranscripts([entry]);
         return transcript;
     },
 
@@ -1168,11 +1230,13 @@ const App = {
             const transcript = this.ensureTranscript(entry);
             // WebKit refuses a clipboard write that starts long after the click:
             // start it now and let it wait for the transcript.
-            const blob = transcript.then(text => new Blob([withSource(entry, text)], { type: 'text/plain' }));
+            const blob = transcript.then(text => new Blob([withSource(entry, TranscriptFetcher.plain(text))], { type: 'text/plain' }));
             await Promise.all([transcript, navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])]);
             this.showToast(t('toast.transcriptCopied'));
         } catch (err) {
-            this.showToast(t('error.prefix', { msg: err.message || String(err) }));
+            // Something else was copied while we waited: WebKit won't replace it.
+            const refused = err.name === 'NotAllowedError' && entry.transcript;
+            this.showToast(refused ? t('toast.transcriptReady') : t('error.prefix', { msg: err.message || String(err) }));
         } finally {
             button.disabled = false;
         }
@@ -1235,9 +1299,10 @@ const App = {
                 open.status = t('qa.thinking');
                 this.updateThread(entry);
             }
-            const answer = await askQuestion(entry.transcript, question, entry.qa || [], settings);
+            const answer = await askQuestion(TranscriptFetcher.plain(entry.transcript), question, entry.qa || [], settings);
             delete this.openQuestions[this.threadKey(entry)];
-            this.updateEntry(entry, e => { e.qa = [...(e.qa || []), { question, answer }]; });
+            const qa = [{ question, answer, at: Date.now() }];
+            this.updateEntry(entry, e => { e.qa = mergeQA(e.qa, qa); });
         } catch (err) {
             open.error = t('error.prefix', { msg: err.message || String(err) });
             // Give the question back, ready to be sent again.
@@ -1251,7 +1316,8 @@ const App = {
         // Reopened or summarized again meanwhile: same video, another object.
         if (this.currentEntry !== entry && this.isOnScreen(entry)) change(this.currentEntry);
         try {
-            History.update(entry, change);
+            const saved = History.update(entry, change);
+            if (saved) CloudHistory.sendDetails([saved]);
         } catch (e) {
             // Storage full: the answer is on screen, only the history lacks it.
             console.error('History not saved:', e);
@@ -1437,6 +1503,14 @@ const App = {
         });
     },
 
+    // The history changed elsewhere (Safari, another device): the summary on
+    // screen may have new questions.
+    refreshHistory() {
+        this.refreshHistoryList();
+        const saved = this.currentEntry && History.find(this.currentEntry);
+        if (saved && absorb(this.currentEntry, saved)) this.renderThread();
+    },
+
     refreshHistoryList() {
         const list = this.el('history-list');
         const empty = this.el('history-empty');
@@ -1452,7 +1526,7 @@ const App = {
             const li = document.createElement('li');
             li.className = 'history-item';
             const date = new Date(entry.createdAt).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' });
-            const preview = (entry.summary || '').slice(0, 200).replace(/[#*`>\-\n]+/g, ' ').trim();
+            const preview = (entry.summary || entry.qa?.[0]?.question || '').slice(0, 200).replace(/[#*`>\-\n]+/g, ' ').trim();
             li.innerHTML = `
                 <div class="title">${escapeText(entry.title || t('history.defaultTitle'))}</div>
                 <div class="meta">
@@ -1462,8 +1536,8 @@ const App = {
                 <div class="preview">${escapeText(preview)}</div>
                 <div class="history-actions">
                     <button class="icon-btn" data-action="open" data-id="${entry.id}">${t('history.open')}</button>
-                    <button class="icon-btn" data-action="copy" data-id="${entry.id}">${t('history.copy')}</button>
-                    <button class="icon-btn" data-action="share" data-id="${entry.id}">${t('history.share')}</button>
+                    ${entry.summary ? `<button class="icon-btn" data-action="copy" data-id="${entry.id}">${t('history.copy')}</button>
+                    <button class="icon-btn" data-action="share" data-id="${entry.id}">${t('history.share')}</button>` : ''}
                     <button class="icon-btn" data-action="delete" data-id="${entry.id}">${t('history.delete')}</button>
                 </div>
             `;

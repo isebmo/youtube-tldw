@@ -173,8 +173,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             .then(res => sendResponse({ entry: res.entry || null }))
             .catch(error => sendResponse({ entry: null, error: error.message }));
         return true;
-    } else if (request.action === "historyAdd") {
-        nativeKeychain({ action: "historyAdd", entry: request.entry })
+    } else if (request.action === "historyTranscript") {
+        nativeKeychain({ action: "historyTranscript", id: request.id })
+            .then(res => sendResponse({ transcript: res.transcript || '' }))
+            .catch(error => sendResponse({ transcript: '', error: error.message }));
+        return true;
+    } else if (request.action === "historyAdd" || request.action === "historyAddDetails") {
+        nativeKeychain({ action: request.action, entry: request.entry, details: request.details })
             .then(res => sendResponse({ ok: !!res.ok }))
             .catch(error => sendResponse({ ok: false, error: error.message }));
         return true;

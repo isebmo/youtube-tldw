@@ -15,6 +15,10 @@
 //    also sends them to CloudKit (the extension has no iCloud access). Until
 //    then the extension sees them by merging the inbox into the history.
 //
+//  • Details: the transcript and the questions of each summary, one file each
+//    in `details/`, read only when a summary is opened. Both sides write them;
+//    what the extension adds also goes through the inbox, for CloudKit.
+//
 
 import Foundation
 
@@ -79,7 +83,8 @@ nonisolated enum SharedStore {
     /// Newest first, one entry per video: the app's mirror with the
     /// summaries made in Safari that it hasn't imported yet.
     static func history() -> [[String: Any]] {
-        normalized(readList("inbox.json").map(stripped) + readList("history.json"), max: historyMax)
+        let inbox = readList("inbox.json").filter { $0[detailsOnlyKey] as? Bool != true }
+        return normalized(inbox.map(stripped) + readList("history.json"), max: historyMax)
     }
 
     static func historyEntry(videoId: String) -> [String: Any]? {
@@ -91,14 +96,26 @@ nonisolated enum SharedStore {
         writeList("history.json", normalized(entries.map(stripped), max: historyMax))
     }
 
-    /// Extension side: a summary made in Safari, kept with its transcript so
-    /// the app can answer questions about it.
+    /// Extension side: a summary made in Safari with its transcript and its
+    /// questions, or (`detailsOnly`) what was added to a summary that exists.
     static func addFromExtension(_ entry: [String: Any]) {
+        guard let id = entry["id"] as? String else { return }
+        let detailsOnly = entry[detailsOnlyKey] as? Bool == true
+        // A transcript found for an existing summary is left to the app, which
+        // sends to CloudKit the ones it didn't have.
+        if !detailsOnly, let text = entry["transcript"] as? String { setTranscript(text, id: id) }
+        addQuestions(entry["qa"] as? [[String: Any]] ?? [], id: id)
         coordinate("inbox.json") { url in
             var inbox = Self.read(url)
-            let id = entry["id"] as? String
-            inbox.removeAll { $0["id"] as? String == id }
-            inbox.insert(entry, at: 0)
+            var item = entry
+            if let index = inbox.firstIndex(where: { $0["id"] as? String == id }) {
+                // Still waiting for the app: one item holds everything.
+                let waiting = inbox.remove(at: index)
+                if detailsOnly { item = waiting }
+                item["transcript"] = item["transcript"] ?? waiting["transcript"] ?? entry["transcript"]
+                item["qa"] = mergedQuestions(waiting["qa"] as? [[String: Any]] ?? [], entry["qa"] as? [[String: Any]] ?? [])
+            }
+            inbox.insert(item, at: 0)
             Self.write(Array(inbox.prefix(inboxMax)), to: url)
         }
     }
@@ -111,6 +128,80 @@ nonisolated enum SharedStore {
             if !taken.isEmpty { Self.write([], to: url) }
         }
         return taken
+    }
+
+    // MARK: Transcripts and questions
+
+    static let detailsOnlyKey = "detailsOnly"
+
+    static func transcriptFile(_ id: String) -> URL? { detailFile(id, "txt") }
+
+    static func transcript(_ id: String) -> String? {
+        guard let url = transcriptFile(id), let text = try? String(contentsOf: url, encoding: .utf8),
+              !text.isEmpty else { return nil }
+        return text
+    }
+
+    @discardableResult
+    static func setTranscript(_ text: String, id: String) -> Bool {
+        guard !text.isEmpty, let url = transcriptFile(id) else { return false }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            NSLog("[SharedStore] transcript %@: %@", id, String(describing: error))
+            return false
+        }
+    }
+
+    /// `[{question, answer, at}]`, oldest first.
+    static func questions(_ id: String) -> [[String: Any]] {
+        var list: [[String: Any]] = []
+        if let url = detailFile(id, "json") { coordinate(url, writing: false) { list = Self.read($0) } }
+        return list
+    }
+
+    /// Adds questions to the ones already there and returns them all.
+    @discardableResult
+    static func addQuestions(_ new: [[String: Any]], id: String) -> [[String: Any]] {
+        guard !new.isEmpty else { return questions(id) }
+        var all = new
+        if let url = detailFile(id, "json") {
+            coordinate(url) { url in
+                all = mergedQuestions(Self.read(url), new)
+                Self.write(all, to: url)
+            }
+        }
+        return all
+    }
+
+    static func removeDetails(_ id: String) {
+        for ext in ["txt", "json"] {
+            if let url = detailFile(id, ext) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    /// Questions are only ever added, on any device: keep them all, once.
+    /// Same rule as mergeQA in the app's Script.js.
+    static func mergedQuestions(_ a: [[String: Any]], _ b: [[String: Any]]) -> [[String: Any]] {
+        var seen = Set<[String]>()
+        var out: [[String: Any]] = []
+        for item in a + b {
+            guard let question = item["question"] as? String, let answer = item["answer"] as? String,
+                  seen.insert([question, answer]).inserted else { continue }
+            out.append(["question": question, "answer": answer, "at": (item["at"] as? NSNumber)?.doubleValue ?? 0])
+        }
+        return out.enumerated().sorted {
+            let (x, y) = ($0.element["at"] as? Double ?? 0, $1.element["at"] as? Double ?? 0)
+            return x == y ? $0.offset < $1.offset : x < y
+        }.map(\.element)
+    }
+
+    private static func detailFile(_ id: String, _ ext: String) -> URL? {
+        guard let directory = container?.appendingPathComponent("details", isDirectory: true) else { return nil }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-"))
+        return directory.appendingPathComponent((id.addingPercentEncoding(withAllowedCharacters: allowed) ?? "_") + "." + ext)
     }
 
     // MARK: Helpers
@@ -126,11 +217,14 @@ nonisolated enum SharedStore {
         return out
     }
 
-    /// Same rules as the app's History: newest first, one per video, capped.
+    /// Same rules as the app's History: newest first, one per video (a summary
+    /// wins over questions asked without one), capped.
     private static func normalized(_ entries: [[String: Any]], max: Int) -> [[String: Any]] {
-        let sorted = entries.sorted {
-            (($0["createdAt"] as? NSNumber)?.doubleValue ?? 0) > (($1["createdAt"] as? NSNumber)?.doubleValue ?? 0)
+        func newer(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+            ((a["createdAt"] as? NSNumber)?.doubleValue ?? 0) > ((b["createdAt"] as? NSNumber)?.doubleValue ?? 0)
         }
+        func hasSummary(_ entry: [String: Any]) -> Bool { !(entry["summary"] as? String ?? "").isEmpty }
+        let sorted = entries.filter(hasSummary).sorted(by: newer) + entries.filter { !hasSummary($0) }.sorted(by: newer)
         var seenVideos = Set<String>()
         var seenIDs = Set<String>()
         var out: [[String: Any]] = []
@@ -142,9 +236,8 @@ nonisolated enum SharedStore {
             }
             seenIDs.insert(id)
             out.append(entry)
-            if out.count >= max { break }
         }
-        return out
+        return Array(out.sorted(by: newer).prefix(max))
     }
 
     private static func readList(_ name: String) -> [[String: Any]] {
@@ -161,6 +254,10 @@ nonisolated enum SharedStore {
     /// access between them.
     private static func coordinate(_ name: String, writing: Bool = true, _ body: (URL) -> Void) {
         guard let url = container?.appendingPathComponent(name) else { return }
+        coordinate(url, writing: writing, body)
+    }
+
+    private static func coordinate(_ url: URL, writing: Bool = true, _ body: (URL) -> Void) {
         let coordinator = NSFileCoordinator()
         var error: NSError?
         if writing {
@@ -168,7 +265,7 @@ nonisolated enum SharedStore {
         } else {
             coordinator.coordinate(readingItemAt: url, options: [], error: &error, byAccessor: body)
         }
-        if let error = error { NSLog("[SharedStore] %@: %@", name, String(describing: error)) }
+        if let error = error { NSLog("[SharedStore] %@: %@", url.lastPathComponent, String(describing: error)) }
     }
 
     private static func read(_ url: URL) -> [[String: Any]] {

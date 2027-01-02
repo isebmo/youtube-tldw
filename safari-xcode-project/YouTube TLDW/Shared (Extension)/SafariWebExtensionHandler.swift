@@ -100,11 +100,22 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             return ["entries": light]
         case "historyGet":
             guard let videoId = dict["videoId"] as? String else { return ["error": "missing videoId"] }
-            return ["entry": SharedStore.historyEntry(videoId: videoId) as Any]
+            guard var entry = SharedStore.historyEntry(videoId: videoId), let id = entry["id"] as? String else { return [:] }
+            entry["qa"] = SharedStore.questions(id)
+            return ["entry": entry]
+        case "historyTranscript":
+            guard let id = dict["id"] as? String else { return ["error": "missing id"] }
+            return ["transcript": SharedStore.transcript(id) ?? ""]
         case "historyAdd":
             guard let entry = dict["entry"] as? [String: Any], entry["id"] is String,
-                  entry["summary"] is String else { return ["error": "invalid entry"] }
+                  entry["summary"] is String || entry["qa"] is [[String: Any]] else { return ["error": "invalid entry"] }
             SharedStore.addFromExtension(entry)
+            return ["ok": true]
+        case "historyAddDetails":
+            guard var details = dict["details"] as? [String: Any], let id = details["id"] as? String else { return ["error": "invalid details"] }
+            if SharedStore.transcript(id) != nil { details["transcript"] = nil }
+            details[SharedStore.detailsOnlyKey] = true
+            SharedStore.addFromExtension(details)
             return ["ok": true]
         default:
             break

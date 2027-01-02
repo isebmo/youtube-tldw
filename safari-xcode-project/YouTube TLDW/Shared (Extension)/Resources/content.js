@@ -149,6 +149,18 @@ class TranscriptFetcher {
         return segments.map(s => s.text).join(' ');
     }
 
+    // How a transcript is kept: one "[1:02] text" line per caption. The ones
+    // kept before that are plain text, without timestamps.
+    static toTimedText(segments) {
+        return segments.map(s => (s.timestamp ? `[${s.timestamp}] ` : '') + s.text.replace(/\s+/g, ' ').trim()).join('\n');
+    }
+
+    static fromTimedText(text) {
+        const lines = text.split('\n').map(line => line.match(/^\[((?:\d+:)?\d+:\d\d)\] ?(.*)$/));
+        if (!lines.every(Boolean)) return [{ text, start: 0, timestamp: '' }];
+        return lines.map(([, timestamp, text]) => ({ text, start: this._parseTimestamp(timestamp), timestamp }));
+    }
+
     // Timestamps in the transcript panel are display strings ("1:02:03").
     static _parseTimestamp(ts) {
         return String(ts || '0').split(':').reduce((acc, part) => acc * 60 + (Number(part) || 0), 0);
@@ -317,6 +329,8 @@ class YouTubeSummarizerUI {
         this.cachedTranscript = null;
         this.cachedSummary = null;
         this.qaHistory = [];
+        // Id of this video's entry in the history shared with the app.
+        this.savedEntryId = null;
         this.init();
     }
 
@@ -545,15 +559,39 @@ class YouTubeSummarizerUI {
         if (!videoId || this.cachedSummary || this.qaHistory.length) return;
         const res = await this._sendMessage({ action: 'historyGet', videoId }).catch(() => null);
         const entry = res && res.entry;
-        if (!entry || !entry.summary) return;
+        if (!entry || !(entry.summary || entry.qa?.length)) return;
         // The user moved on, or started something, while we were waiting.
         if (this.currentVideoId() !== videoId || this.cachedSummary || this.qaHistory.length) return;
         if (document.querySelector('.yts-loading-container')?.style.display === 'flex') return;
-        this.renderSummary(entry.summary, entry.model, chrome.i18n.getMessage('savedSummary', [this._formatDate(entry.createdAt)]));
+        this.savedEntryId = entry.id;
+        this.qaHistory = entry.qa || [];
+        this.renderSummary(entry.summary, entry.model, entry.summary && chrome.i18n.getMessage('savedSummary', [this._formatDate(entry.createdAt)]));
+    }
+
+    // The transcript kept with the saved summary, else YouTube's. Transcripts
+    // kept without timestamps are enough for the AI, not for display.
+    async loadTranscript({ timestamps }) {
+        const videoId = this.currentVideoId();
+        const keep = (segments) => {
+            if (this.currentVideoId() === videoId) this.cachedTranscript = segments;
+            return segments;
+        };
+        let known = this.cachedTranscript;
+        if (!known && this.savedEntryId) {
+            const res = await this._sendMessage({ action: 'historyTranscript', id: this.savedEntryId }).catch(() => null);
+            if (res && res.transcript) known = keep(TranscriptFetcher.fromTimedText(res.transcript));
+        }
+        if (known && (known[0].timestamp || !timestamps)) return known;
+        try {
+            return keep(await TranscriptFetcher.getTranscript());
+        } catch (error) {
+            if (known) return known;
+            throw error;
+        }
     }
 
     renderSummary(summary, model, note) {
-        this.cachedSummary = summary;
+        this.cachedSummary = summary || null;
         const container = document.getElementById('yts-text-content');
         const modelBadge = model ? `<div class="yts-model-badge">${chrome.i18n.getMessage('modelPrefix', [model])}</div>` : '';
         this._setHTMLSafe(container, modelBadge + this.renderMarkdown(summary));
@@ -563,6 +601,12 @@ class YouTubeSummarizerUI {
             el.textContent = note;
             container.prepend(el);
         }
+        for (const { question, answer } of this.qaHistory) {
+            this.appendQABubble('question', question);
+            this.replaceQABubble(this.appendQABubble('answer', ''), 'answer', answer);
+        }
+        // Each bubble scrolls to itself: start from the summary.
+        if (this.qaHistory.length) document.getElementById('yt-summarizer-panel-content').scrollTop = 0;
     }
 
     async showHistory() {
@@ -596,6 +640,7 @@ class YouTubeSummarizerUI {
                 if (entry.videoId && entry.videoId === this.currentVideoId()) {
                     e.preventDefault();
                     this.cachedSummary = null;
+                    this.qaHistory = [];
                     this.showSavedSummary();
                 }
             });
@@ -605,23 +650,39 @@ class YouTubeSummarizerUI {
         container.replaceChildren(wrapper);
     }
 
-    saveToHistory(summary, model, segments) {
+    // The video on the page, as the history describes it. Taken before asking
+    // the AI: the user may be on another video when the answer comes.
+    videoInfo() {
         const videoId = this.currentVideoId();
-        if (!videoId) return;
         const author = document.querySelector('#owner ytd-channel-name a, ytd-video-owner-renderer ytd-channel-name a, .slim-owner-channel-name, span[itemprop="author"] link[itemprop="name"]');
-        const now = Date.now();
-        const entry = {
-            id: 't_' + now,
-            createdAt: now,
+        return {
             videoId,
             url: `https://www.youtube.com/watch?v=${videoId}`,
             title: this.getVideoMetadata().title,
-            author: (author?.textContent || author?.getAttribute('content') || '').trim(),
-            summary,
-            model: model || '',
-            transcript: segments ? TranscriptFetcher.toPlainText(segments) : ''
+            author: (author?.textContent || author?.getAttribute('content') || '').trim()
         };
-        this._sendMessage({ action: 'historyAdd', entry })
+    }
+
+    // `content`: summary and model, or only questions (`qa`).
+    saveToHistory(video, segments, content) {
+        if (!video.videoId) return;
+        const now = Date.now();
+        const entry = { id: 't_' + now, createdAt: now, ...video, ...content, transcript: TranscriptFetcher.toTimedText(segments) };
+        if (this.currentVideoId() === video.videoId) this.savedEntryId = entry.id;
+        this._saveHistory({ action: 'historyAdd', entry });
+    }
+
+    // Adds a question to the saved summary, or keeps it on its own.
+    saveQuestion(video, segments, entryId, qa) {
+        if (!entryId) return this.saveToHistory(video, segments, { qa: [qa] });
+        this._saveHistory({
+            action: 'historyAddDetails',
+            details: { id: entryId, videoId: video.videoId, qa: [qa], transcript: TranscriptFetcher.toTimedText(segments) }
+        });
+    }
+
+    _saveHistory(message) {
+        this._sendMessage(message)
             .then(res => { if (res && res.error) console.warn('History save failed:', res.error); })
             .catch(e => console.warn('History save failed:', e?.message));
     }
@@ -637,6 +698,7 @@ class YouTubeSummarizerUI {
         this.cachedTranscript = null;
         this.cachedSummary = null;
         this.qaHistory = [];
+        this.savedEntryId = null;
         this.setLoading(false);
     }
 
@@ -658,8 +720,7 @@ class YouTubeSummarizerUI {
     async handleShowTranscript() {
         this.setLoading(true, chrome.i18n.getMessage('fetchingTranscript'));
         try {
-            const segments = await TranscriptFetcher.getTranscript();
-            this.cachedTranscript = segments;
+            const segments = await this.loadTranscript({ timestamps: true });
             const container = document.getElementById('yts-text-content');
             container.replaceChildren();
             const transcriptContent = document.createElement('div');
@@ -677,7 +738,7 @@ class YouTubeSummarizerUI {
                 const text = document.createElement('span');
                 text.className = 'yts-transcript-text';
                 text.textContent = seg.text;
-                line.appendChild(ts);
+                if (seg.timestamp) line.appendChild(ts);
                 line.appendChild(text);
                 transcriptContent.appendChild(line);
             });
@@ -735,8 +796,9 @@ class YouTubeSummarizerUI {
                 return;
             }
 
-            const segments = await TranscriptFetcher.getTranscript();
-            this.cachedTranscript = segments;
+            const video = this.videoInfo();
+            const qa = this.qaHistory;
+            const segments = await this.loadTranscript({ timestamps: true });
             const response = await this._runAIJob({
                 action: "summarize",
                 transcript: TranscriptFetcher.toPlainText(segments),
@@ -747,8 +809,8 @@ class YouTubeSummarizerUI {
             });
 
             if (response.error) throw ytsRemoteError(response);
-            this.renderSummary(response.summary, response.model);
-            this.saveToHistory(response.summary, response.model, segments);
+            if (this.currentVideoId() === video.videoId) this.renderSummary(response.summary, response.model);
+            this.saveToHistory(video, segments, { summary: response.summary, model: response.model || '', qa });
         } catch (error) {
             this.renderError(document.getElementById('yts-text-content'), 'errorPrefix', error, 'summarize');
         } finally {
@@ -763,10 +825,14 @@ class YouTubeSummarizerUI {
 
         input.value = '';
 
-        if (!this.cachedTranscript) {
+        const video = this.videoInfo();
+        const qaHistory = this.qaHistory;
+        let entryId = this.savedEntryId;
+        let segments = this.cachedTranscript;
+        if (!segments) {
             this.setLoading(true, chrome.i18n.getMessage('fetchingTranscript'));
             try {
-                this.cachedTranscript = await TranscriptFetcher.getTranscript();
+                segments = await this.loadTranscript({ timestamps: false });
             } catch (error) {
                 this.renderError(document.getElementById('yts-text-content'), 'transcriptErrorPrefix', error, 'askQuestion (transcript)');
                 this.setLoading(false);
@@ -787,9 +853,9 @@ class YouTubeSummarizerUI {
 
             const response = await this._runAIJob({
                 action: "askQuestion",
-                transcript: TranscriptFetcher.toPlainText(this.cachedTranscript),
+                transcript: TranscriptFetcher.toPlainText(segments),
                 question: question,
-                qaHistory: this.qaHistory.slice(-10),
+                qaHistory: qaHistory.slice(-10).map(({ question, answer }) => ({ question, answer })),
                 aiService: settings.aiService,
                 apiKey: settings.apiKey,
                 userPrompt: settings.userPrompt,
@@ -797,7 +863,11 @@ class YouTubeSummarizerUI {
             });
 
             if (response.error) throw ytsRemoteError(response);
-            this.qaHistory.push({ question, answer: response.answer });
+            const qa = { question, answer: response.answer, at: Date.now() };
+            qaHistory.push(qa);
+            // A summary may have been saved while we waited.
+            if (this.currentVideoId() === video.videoId) entryId = this.savedEntryId;
+            this.saveQuestion(video, segments, entryId, qa);
             this.replaceQABubble(loadingId, 'answer', response.answer, response.model);
         } catch (error) {
             this.showQAError(loadingId, error);
@@ -854,7 +924,7 @@ class YouTubeSummarizerUI {
         }
 
         const bubble = document.createElement('div');
-        const id = 'yts-qa-' + Date.now();
+        const id = 'yts-qa-' + (this.qaBubbleCount = (this.qaBubbleCount || 0) + 1);
         bubble.id = id;
         bubble.className = `yts-qa-bubble yts-qa-${type}`;
 
@@ -948,7 +1018,7 @@ class YouTubeSummarizerUI {
         let content;
         const transcriptEl = document.querySelector('.yts-transcript-content');
         if (transcriptEl && Array.isArray(this.cachedTranscript)) {
-            content = this.cachedTranscript.map(s => `[${s.timestamp}] ${s.text}`).join('\n');
+            content = TranscriptFetcher.toTimedText(this.cachedTranscript);
         } else {
             content = document.getElementById('yts-text-content').textContent;
         }
@@ -1003,7 +1073,7 @@ class YouTubeSummarizerUI {
 
         if (this.cachedTranscript) {
             md += `\n## Transcript\n\n`;
-            md += this.cachedTranscript.map(s => `[${s.timestamp}] ${s.text}`).join('\n');
+            md += TranscriptFetcher.toTimedText(this.cachedTranscript);
             md += '\n';
         }
 

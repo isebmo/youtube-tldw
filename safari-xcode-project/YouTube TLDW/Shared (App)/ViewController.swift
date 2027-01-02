@@ -251,7 +251,7 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
                 HistorySync.shared.enqueue(
                     saves: dict["saves"] as? [[String: Any]] ?? [],
                     deletes: dict["deletes"] as? [String] ?? [],
-                    transcripts: dict["transcripts"] as? [[String: Any]] ?? [])
+                    details: dict["details"] as? [[String: Any]] ?? [])
             }
             return
         }
