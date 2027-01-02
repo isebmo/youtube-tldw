@@ -54,8 +54,11 @@ const I18N_DICT = {
         "toast.purchaseRestored": "Purchase restored.",
         "toast.noPurchase": "No purchase found.",
         "toast.summaryCopied": "Summary copied.",
+        "toast.transcriptCopied": "Transcript copied.",
         "toast.historyFull": "Storage full: this answer won't be kept in the history.",
         "result.copy": "Copy",
+        "result.copyTranscript": "Copy transcript",
+        "copy.source": "Source: {url}",
         "result.share": "Share",
         "result.viewYT": "View on YouTube",
         "result.ask": "Ask a question",
@@ -135,8 +138,11 @@ const I18N_DICT = {
         "toast.purchaseRestored": "Achat restauré.",
         "toast.noPurchase": "Aucun achat trouvé.",
         "toast.summaryCopied": "Résumé copié.",
+        "toast.transcriptCopied": "Transcription copiée.",
         "toast.historyFull": "Mémoire pleine : cette réponse ne sera pas gardée dans l'historique.",
         "result.copy": "Copier",
+        "result.copyTranscript": "Copier la transcription",
+        "copy.source": "Source : {url}",
         "result.share": "Partager",
         "result.viewYT": "Voir sur YouTube",
         "result.ask": "Poser une question",
@@ -248,6 +254,20 @@ async function nativeFetch(url, options = {}) {
         },
         headers: reply.headers
     };
+}
+
+function videoUrl(entry) {
+    return entry.videoId ? `https://www.youtube.com/watch?v=${entry.videoId}` : entry.url || '';
+}
+
+// What gets copied always says which video it comes from.
+function withSource(entry, text) {
+    const url = videoUrl(entry);
+    const header = [
+        [entry.title, entry.author].filter(Boolean).join(' — '),
+        url && t('copy.source', { url })
+    ].filter(Boolean).join('\n');
+    return header ? `${header}\n\n${text}` : text;
 }
 
 function shareText(entry) {
@@ -370,9 +390,21 @@ window.__tldwApplySharedSettings = (shared) => Settings.applyShared(shared);
 // window.__tldwApplyCloudHistory.
 const CloudHistory = {
     SEEDED_KEY: 'tldw.history.cloudSeeded',
+    TRANSCRIPTS_SEEDED_KEY: 'tldw.history.transcriptsSeeded',
     send(saves, deletes) {
         if (!saves.length && !deletes.length) return;
         try { window.webkit.messageHandlers.historyChanged.postMessage({ saves, deletes }); } catch (e) {}
+    },
+    // Transcripts of summaries that are already synced.
+    sendTranscripts(entries) {
+        const transcripts = entries.filter(e => e.transcript).map(({ id, transcript }) => ({ id, transcript }));
+        if (!transcripts.length) return;
+        try { window.webkit.messageHandlers.historyChanged.postMessage({ transcripts }); } catch (e) {}
+    },
+    // The transcript kept by the native side, on this device or in iCloud.
+    async transcript(id) {
+        try { return await window.webkit.messageHandlers.loadTranscript.postMessage(id) || ''; }
+        catch (e) { return ''; }
     },
     // The Safari extension reads the history from the App Group: keep a copy
     // there (transcripts and questions stay here).
@@ -382,9 +414,16 @@ const CloudHistory = {
     },
     // First launch with sync: upload the history built before it existed.
     seedOnce() {
-        if (localStorage.getItem(this.SEEDED_KEY)) return;
-        this.send(History.list(), []);
-        localStorage.setItem(this.SEEDED_KEY, '1');
+        if (!localStorage.getItem(this.SEEDED_KEY)) {
+            this.send(History.list(), []);
+            localStorage.setItem(this.SEEDED_KEY, '1');
+        }
+        // Same for the transcripts, which weren't synced at first.
+        if (!localStorage.getItem(this.TRANSCRIPTS_SEEDED_KEY)) {
+            this.sendTranscripts(History.list());
+            // Storage full: sent again next time, the native side skips known ones.
+            try { localStorage.setItem(this.TRANSCRIPTS_SEEDED_KEY, '1'); } catch (e) {}
+        }
     }
 };
 
@@ -415,14 +454,14 @@ const History = {
         this._write(kept);
         return dropped;
     },
-    // What only this device has survives a newer summary of the same video.
+    // What a newer summary of the same video lacks is taken from the older one.
     _inherit(newer, older) {
         for (const key of ['transcript', 'qa']) {
             if (!newer[key] && older[key]) newer[key] = older[key];
         }
     },
     // The WebView gives us about 5 MB. When it is full, let go of the oldest
-    // transcripts (they can be fetched again) rather than lose a summary.
+    // transcripts (the native side has them too) rather than lose a summary.
     _write(entries) {
         const all = entries.slice();
         for (let i = all.length - 1; ; i--) {
@@ -437,8 +476,8 @@ const History = {
             }
         }
     },
-    // Transcript and questions: kept on this device, nothing to sync. The
-    // entry may have been replaced by a newer summary of the same video.
+    // Transcript and questions: not part of the synced entry. It may have been
+    // replaced by a newer summary of the same video.
     update({ id, videoId }, change) {
         const all = this.list();
         const entry = all.find(e => e.id === id) || all.find(e => videoId && e.videoId === videoId);
@@ -484,7 +523,7 @@ const History = {
         const byId = new Map(local.filter(e => !deletions.has(e.id)).map(e => [e.id, e]));
         for (const u of (changes && changes.upserts) || []) {
             if (!u || !u.id) continue;
-            // Keep the local transcript and questions, which aren't synced.
+            // Keep the local transcript and questions, which don't come with it.
             byId.set(u.id, Object.assign({}, byId.get(u.id) || {}, u));
         }
         const all = [...byId.values()];
@@ -1090,13 +1129,13 @@ const App = {
 
         this.el('result-actions').innerHTML = `
             <button class="icon-btn" id="copy-summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>${t('result.copy')}</button>
+            <button class="icon-btn" id="copy-transcript"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>${t('result.copyTranscript')}</button>
             <button class="icon-btn" id="share-summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>${t('result.share')}</button>
             <button class="icon-btn" id="open-yt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg>${t('result.viewYT')}</button>
             <button class="icon-btn" id="ask-video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12a8 8 0 01-8 8H4l2-3.5A8 8 0 1121 12z"/></svg>${t('result.ask')}</button>
         `;
-        this.el('copy-summary').addEventListener('click', () => {
-            navigator.clipboard.writeText(entry.summary).then(() => this.showToast(t('toast.summaryCopied')));
-        });
+        this.el('copy-summary').addEventListener('click', () => this.copySummary(entry));
+        this.el('copy-transcript').addEventListener('click', (ev) => this.copyTranscript(entry, ev.currentTarget));
         this.el('share-summary').addEventListener('click', (ev) => shareSummary(entry, ev.currentTarget));
         this.el('open-yt').addEventListener('click', () => openExternal(entry.url));
         this.el('ask-video').addEventListener('click', () => this.el('qa-input').focus());
@@ -1105,6 +1144,38 @@ const App = {
         this.el('qa-area').hidden = false;
         this.renderThread();
         this.el('result-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+
+    // Missing for a summary made on another device. YouTube is the last resort:
+    // it may refuse, and the video may be gone.
+    async ensureTranscript(entry) {
+        if (entry.transcript) return entry.transcript;
+        const synced = await CloudHistory.transcript(entry.id);
+        const transcript = synced || TranscriptFetcher.toPlainText((await TranscriptFetcher.getTranscript(videoUrl(entry))).segments);
+        this.updateEntry(entry, e => { e.transcript = transcript; });
+        if (!synced && History.get(entry.id)) CloudHistory.sendTranscripts([entry]);
+        return transcript;
+    },
+
+    copySummary(entry) {
+        navigator.clipboard.writeText(withSource(entry, entry.summary)).then(() => this.showToast(t('toast.summaryCopied')));
+    },
+
+    async copyTranscript(entry, button) {
+        button.disabled = true;
+        if (!entry.transcript) this.showToast(t('loading.transcript'));
+        try {
+            const transcript = this.ensureTranscript(entry);
+            // WebKit refuses a clipboard write that starts long after the click:
+            // start it now and let it wait for the transcript.
+            const blob = transcript.then(text => new Blob([withSource(entry, text)], { type: 'text/plain' }));
+            await Promise.all([transcript, navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])]);
+            this.showToast(t('toast.transcriptCopied'));
+        } catch (err) {
+            this.showToast(t('error.prefix', { msg: err.message || String(err) }));
+        } finally {
+            button.disabled = false;
+        }
     },
 
     // ----- Questions about the video on screen -----
@@ -1158,13 +1229,9 @@ const App = {
         this.scrollToLastQuestion();
         try {
             if (!entry.transcript) {
-                // Summary made on another device: transcripts aren't synced.
                 open.status = t('loading.transcript');
                 this.updateThread(entry);
-                const url = entry.url || `https://www.youtube.com/watch?v=${entry.videoId}`;
-                const tr = await TranscriptFetcher.getTranscript(url);
-                const transcript = TranscriptFetcher.toPlainText(tr.segments);
-                this.updateEntry(entry, e => { e.transcript = transcript; });
+                await this.ensureTranscript(entry);
                 open.status = t('qa.thinking');
                 this.updateThread(entry);
             }
@@ -1360,7 +1427,7 @@ const App = {
                 this.renderResult(entry);
                 this.showView('home');
             } else if (btn.dataset.action === 'copy') {
-                navigator.clipboard.writeText(entry.summary).then(() => this.showToast(t('toast.summaryCopied')));
+                this.copySummary(entry);
             } else if (btn.dataset.action === 'share') {
                 shareSummary(entry, btn);
             } else if (btn.dataset.action === 'delete') {

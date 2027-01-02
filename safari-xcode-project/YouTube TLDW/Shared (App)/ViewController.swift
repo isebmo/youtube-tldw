@@ -48,6 +48,7 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
         ucc.addScriptMessageHandler(replyHandler, contentWorld: .page, name: "aiSummarize")
         ucc.addScriptMessageHandler(replyHandler, contentWorld: .page, name: "aiAsk")
         ucc.addScriptMessageHandler(replyHandler, contentWorld: .page, name: "shareSummary")
+        ucc.addScriptMessageHandler(replyHandler, contentWorld: .page, name: "loadTranscript")
 
         self.webView.loadFileURL(Bundle.main.url(forResource: "Main", withExtension: "html")!, allowingReadAccessTo: Bundle.main.resourceURL!)
 
@@ -249,7 +250,8 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
             if let dict = message.body as? [String: Any] {
                 HistorySync.shared.enqueue(
                     saves: dict["saves"] as? [[String: Any]] ?? [],
-                    deletes: dict["deletes"] as? [String] ?? [])
+                    deletes: dict["deletes"] as? [String] ?? [],
+                    transcripts: dict["transcripts"] as? [[String: Any]] ?? [])
             }
             return
         }
@@ -293,6 +295,9 @@ class ViewController: PlatformViewController, WKNavigationDelegate, WKScriptMess
             handleAIAsk(body: message.body, reply: replyHandler)
         case "shareSummary":
             handleShare(body: message.body, reply: replyHandler)
+        case "loadTranscript":
+            let id = message.body as? String ?? ""
+            Task { replyHandler(await HistorySync.shared.transcript(id: id), nil) }
         default:
             replyHandler(nil, "Unknown handler: \(message.name)")
         }
